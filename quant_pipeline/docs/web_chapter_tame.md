@@ -14,7 +14,7 @@ shows two things:
 1. **Break.** With no rules, the optimizer bets with borrowed money, and
    its weights jump when the data changes a little.
 2. **Tame.** Four fixes, one at a time: no short selling, a cap per
-   stock, shrinkage of the covariance, and shrinkage of the forecast.
+   stock, shrinkage of the forecast, and shrinkage of the covariance.
    Each fix lowers the in-sample Sharpe ratio a little and makes the
    weights much steadier.
 
@@ -47,15 +47,17 @@ The page calculates its own numbers for the basket of the reader.
 
 "Jumpiness" is the sum of |change in weight| when the last 21 trading
 days (one month) are removed from the data. 0 means no change. 2 means
-a full change of the portfolio.
+a full change of the portfolio. The page uses the name "jumpiness". A
+tooltip gives the finance term: "the turnover that one month of new
+data causes".
 
 | Step | Weights (ECHO HAS TGT APA CPAY MRNA EXPD SNDK) | Return | Vol | Sharpe | Gross | Max weight | Jumpiness |
 |---|---|---|---|---|---|---|---|
 | 1. No rules | +16 +41 **−27** +33 **−42** +12 +30 +35 | 173% | 56% | 3.04 | 2.37 | 42% | **0.71** |
 | 2. Long only | +12 +18 0 +22 0 +9 +10 +29 | 130% | 43% | 2.90 | 1.00 | 29% | 0.41 |
 | 3. Cap 25% | +11 +20 0 +21 0 +8 +15 +25 | 119% | 40% | 2.89 | 1.00 | 25% | 0.23 |
-| 4. + Ledoit-Wolf covariance (δ = 0.21) | +10 +20 0 +20 0 +7 +17 +25 | 117% | 39% | 2.89 | 1.00 | 25% | 0.18 |
-| 5. + forecast trust 50% | +6 +25 +15 +15 +3 +3 +25 +9 | 68% | 27% | 2.38 | 1.00 | 25% | 0.15 |
+| 4. + forecast trust 50% | +7 +25 +14 +16 0 +3 +25 +10 | 72% | 27% | 2.47 | 1.00 | 25% | 0.16 |
+| 5. + Ledoit-Wolf covariance (δ = 0.21) | +6 +25 +15 +15 +3 +3 +25 +9 | 68% | 27% | 2.38 | 1.00 | 25% | 0.15 |
 | Equal weight | 12.5 each | 91% | 35% | 2.45 | 1.00 | 12.5% | 0 |
 
 What the table says:
@@ -70,15 +72,15 @@ What the table says:
 - **No short selling does the most work.** It halves the jumpiness. This
   agrees with Jagannathan and Ma (2003): a no-short rule acts like a
   shrinkage of the covariance.
-- **The covariance shrinkage changes little here.** 430 days for 8 stocks
-  is 54 days for each stock, so the sample covariance is already good.
-  The page must say this. It is the lesson of chapter 8 (trust the
-  covariance more than the return).
 - **The forecast is the weak input.** The 1Y returns of the basket are
   12% to 257% a year. These stocks were selected for a high past
   return, so their estimates are too high (selection bias). A lower
   trust in the forecast is the largest change of the weights after the
-  long-only rule.
+  long-only rule. So the forecast step comes before the covariance step.
+- **The covariance shrinkage changes little here.** 430 days for 8 stocks
+  is 54 days for each stock, so the sample covariance is already good.
+  The page must say this. It is the lesson of chapter 8 (trust the
+  covariance more than the return).
 - **Use the constant-correlation target.** A test with the
   scaled-identity target (the target that scikit-learn uses) gave
   δ = 0.75 and moved MRNA (vol 154%) from 9% to 18%. That target pulls
@@ -118,8 +120,8 @@ the reader can change them.
 |---|---|---|---|
 | Allow short selling | toggle | on / off | on in step 1, off from step 3 |
 | Cap per stock | slider | 10% to 50%, step 5%, and "none" | none until step 4, then 25% |
-| Shrink the covariance | toggle | on / off | off until step 5 |
-| How much do you trust the forecast? | slider | 0% to 100%, step 10% | 100% until step 6, then 50% |
+| How much do you trust the forecast? | slider | 0% to 100%, step 10% | 100% until step 5, then 50% |
+| Shrink the covariance | toggle | on / off | off until step 6 |
 | Shake the data | button | removes the last 21 days for 1.5 s, then puts them back | |
 | Use this mix | button | sets `selectedPortfolio` to `"tamed"` | |
 
@@ -148,18 +150,20 @@ come from the store, not from the table above.
    draws in. "No stock gets more than a quarter of the money. A high
    forecast is often part noise. A cap limits the damage from one bad
    guess. Drag the cap and watch the jumpiness."
-5. **"Fix the inputs: the risk table."** The covariance shrinkage goes
-   on. Show δ. "Shrinkage pulls each estimate toward a simple, boring
-   target: here, the same correlation for every pair. With 54 days of
-   data for each stock, the risk table is already good, so the bars move
-   only a little." The text uses the real δ and the days for each stock.
-6. **"Fix the inputs: the forecast."** The trust slider goes to 50%.
+5. **"Fix the inputs: the forecast."** The trust slider goes to 50%.
    "A player hits .600 in their first 10 at-bats. A scout does not
    believe it. The scout pulls the estimate toward the league average.
    Do the same with the forecasts: these stocks were picked *because*
    they went up, so their past returns are too good." At 0% trust, every
    stock has the same forecast, and the optimizer looks only at risk.
    Label that end "risk only (minimum variance)".
+6. **"A small fix: the risk table."** A short step. The covariance
+   shrinkage goes on. Show δ. "The same idea works on the risk table:
+   pull each estimate toward a simple, boring target, here the same
+   correlation for every pair. With 54 days of data for each stock, the
+   risk table is already good, so the bars move only a little. That is
+   the point: risk is easier to measure than return." The text uses the
+   real δ and the days for each stock.
 7. **"The price of taming."** The ladder chart is complete. "Each rule
    made the paper score a little worse, from 3.04 to 2.38. Each rule
    made the plan much steadier, from 0.71 to 0.15. On new data, a
@@ -167,6 +171,9 @@ come from the store, not from the table above.
    project tested a tamed optimizer on 85 periods: it beat equal weight
    in about 60% of them, but the margin was within luck, and momentum
    explained about 40% of it (D36)." The "Use this mix" button shows.
+   One sentence names the method of D36: "The project's own version
+   lowers each forecast by its uncertainty, a stricter scout for the
+   stocks that swing the most."
 
 ## The math (`web/lib/portfolio.ts`)
 
@@ -191,10 +198,9 @@ the code. After a pass, break the code and see a test fail.
   variance mix and a flag.
 - `ledoitWolfConstantCorrelation(rows)`: returns `{ delta, cov }`, from
   Ledoit and Wolf (2004), with δ clipped to [0, 1]. Test: the diagonal
-  does not change, δ is in [0, 1], and δ = 0.208 on the fixture. Make
-  the fixture from the Python script, and also check it against
-  `quant/` when the pipeline gets the same function (see the open
-  points).
+  does not change, δ is in [0, 1], and δ = 0.208 on the fixture. The
+  fixture comes from the Python function below, so the page and the
+  pipeline agree.
 - `shrinkMean(mean, trust)`: trust × mean + (1 − trust) × the mean of
   the means.
 - `weightJumpiness(rows, settings, dropDays = 21)`: the sum of
@@ -214,6 +220,19 @@ short selling first: the money plan buys shares only."
 No new JSON file is necessary. The chapter uses `returns.json` and
 `meta.json`.
 
+## The math in the pipeline (`quant/`)
+
+The other functions of `portfolio.ts` follow `quant/`. Do the same here.
+
+- `quant/shrinkage.py`: `ledoit_wolf_constant_correlation(returns)`
+  returns `(delta, cov)`. Do not use scikit-learn `LedoitWolf`: it uses
+  the scaled-identity target (see the evidence above).
+- `tests/test_shrinkage.py`: TDD, as for the other modules. Test the
+  diagonal, the range of δ, a case with a known δ, and δ = 0.208 on the
+  default basket.
+- This function changes no default of the pipeline. A decision entry
+  (D37) records it when it is used in a backtest.
+
 ## What the chapter does not do
 
 - It does not solve the true frontier with a convex solver. The handoff
@@ -224,21 +243,25 @@ No new JSON file is necessary. The chapter uses `returns.json` and
 - It does not claim that the tamed mix beats equal weight. D36 says the
   gain is not proven.
 
-## Open points for the user
+## Decisions made on the draft (2026-11-30)
 
-- The name of the jumpiness measure on the page: "jumpiness",
-  "turnover if one month changes", or "stability".
-- Add `ledoit_wolf_constant_correlation` to `quant/` too, so the page and
-  the pipeline agree, as for the other functions.
-- The order of steps 5 and 6. The forecast step has the larger effect.
-  It can come first, with the covariance step as a short note.
-- Use the robust objective of D36 as step 6 in place of the trust
-  slider. It is closer to the pipeline, but it is harder to explain in
-  one sentence.
+The user agreed to these four points.
+
+1. **The name is "jumpiness".** It is plain. A tooltip gives the finance
+   term.
+2. **The pipeline gets the same Ledoit-Wolf function** in `quant/`, so
+   the page and the pipeline agree.
+3. **The forecast step comes before the covariance step.** It has the
+   larger effect. The covariance step is short and says why it changes
+   little.
+4. **The page keeps the trust slider.** The robust objective of D36 is
+   closer to the pipeline, but it is harder to explain. Step 7 names it
+   in one sentence.
 
 ## Done means
 
 - `npx vitest run` and `npm run build` pass in `web/`.
+- `pytest` passes in `quant_pipeline/` with `tests/test_shrinkage.py`.
 - With the default basket, the chapter shows short weights in step 1
   and a jumpiness that falls from step 1 to step 6.
 - A change of the basket in the tray updates the chapter.
