@@ -1,7 +1,9 @@
-# Chapter draft: Taming Markowitz
+# Chapter: Taming Markowitz
 
-Status: draft, 2026-11-30. Not built. This file is the brief for the
-agent that builds the chapter. It adds to `docs/web_plan.md`. Read that
+Status: built, 2026-11-30. The code is in
+`web/components/chapters/05b-tame/`, `web/lib/portfolio.ts` and
+`quant/shrinkage.py`. "Build notes" at the end of this file lists where
+the build differs from the brief. This file was the brief for the build. It adds to `docs/web_plan.md`. Read that
 file first. It follows the "Break" and "Tame" steps of the research
 handoff of 2026-11-12.
 
@@ -36,14 +38,20 @@ Between chapter 5 (the frontier) and chapter 6 (the money).
   the old folders. Change only the `number` prop.
 - `app/page.tsx`: add `<TameChapter />` after `<FrontierChapter />`.
 
-## The evidence for the draft
+## The evidence
 
-The numbers below come from the default basket (the top 1Y stock of 8
-sectors: ECHO, HAS, TGT, APA, CPAY, MRNA, EXPD, SNDK), 430 aligned days,
-the data of 2026-10-30, and a risk-free rate of 4.5%. A scratch Python
-script (NumPy and SciPy SLSQP) calculated them. They are an
+The numbers below come from the default basket of the page
+(`makeDefaultBasket`: the rank-1 stock of the 8 sectors whose 1Y leader
+went up most: HAS, TGT, APA, MRNA, EXPD, SNDK, NUE, HST), 430 aligned
+days, the data of 2026-10-30, and a risk-free rate of 4.5%. The page's
+own math (`tameReport` in `web/lib/portfolio.ts`) calculated them. The
+tests check that math against SciPy (SLSQP). The numbers are an
 illustration for one basket on one date. They are not a test result.
 The page calculates its own numbers for the basket of the reader.
+
+The first draft of this file used a different basket by mistake (ECHO
+and CPAY in place of NUE and HST). It showed the same pattern: Sharpe
+3.04 to 2.38, jumpiness 0.71 to 0.15.
 
 "Jumpiness" is the sum of |change in weight| when the last 21 trading
 days (one month) are removed from the data. 0 means no change. 2 means
@@ -51,38 +59,40 @@ a full change of the portfolio. The page uses the name "jumpiness". A
 tooltip gives the finance term: "the turnover that one month of new
 data causes".
 
-| Step | Weights (ECHO HAS TGT APA CPAY MRNA EXPD SNDK) | Return | Vol | Sharpe | Gross | Max weight | Jumpiness |
+| Step | Weights (HAS TGT APA MRNA EXPD SNDK NUE HST) | Return | Vol | Sharpe | Gross | Max weight | Jumpiness |
 |---|---|---|---|---|---|---|---|
-| 1. No rules | +16 +41 **−27** +33 **−42** +12 +30 +35 | 173% | 56% | 3.04 | 2.37 | 42% | **0.71** |
-| 2. Long only | +12 +18 0 +22 0 +9 +10 +29 | 130% | 43% | 2.90 | 1.00 | 29% | 0.41 |
-| 3. Cap 25% | +11 +20 0 +21 0 +8 +15 +25 | 119% | 40% | 2.89 | 1.00 | 25% | 0.23 |
-| 4. + forecast trust 50% | +7 +25 +14 +16 0 +3 +25 +10 | 72% | 27% | 2.47 | 1.00 | 25% | 0.16 |
-| 5. + Ledoit-Wolf covariance (δ = 0.21) | +6 +25 +15 +15 +3 +3 +25 +9 | 68% | 27% | 2.38 | 1.00 | 25% | 0.15 |
-| Equal weight | 12.5 each | 91% | 35% | 2.45 | 1.00 | 12.5% | 0 |
+| 1. No rules | +37 **−32** +27 +12 +23 +36 +27 **−30** | 158% | 53% | 2.90 | 2.25 | 37% | **1.02** |
+| 2. Long only | +18 0 +20 +9 +10 +30 +12 0 | 126% | 43% | 2.82 | 1.00 | 30% | 0.48 |
+| 3. Cap 25% | +19 0 +19 +8 +14 +25 +15 0 | 113% | 39% | 2.81 | 1.00 | 25% | 0.29 |
+| 4. + forecast trust 50% | +17 +4 +11 +3 +25 +8 +18 +14 | 65% | 26% | 2.35 | 1.00 | 25% | 0.15 |
+| 5. + Ledoit-Wolf covariance (δ = 0.16) | +17 +4 +10 +2 +25 +8 +17 +17 | 62% | 25% | 2.27 | 1.00 | 25% | 0.15 |
+| Equal weight | 12.5 each | 85% | 33% | 2.43 | 1.00 | 12.5% | 0 |
 
 What the table says:
 
-- **The break is real but small for 8 stocks.** Gross exposure 2.37
-  means $2.37 of positions for each $1 of the reader's money. Boyd et
+- **The break is real but small for 8 stocks.** Gross exposure 2.25
+  means $2.25 of positions for each $1 of the reader's money. Boyd et
   al. (2024) see a leverage of 9.3 with 74 stocks. More stocks give the
   optimizer more errors to use.
-- **One month of data moves HAS from 41% to 10%** in the no-rules step.
+- **One month of data moves HAS from 37% to 9%** in the no-rules step.
   This is the best single picture of "error maximization" (Michaud,
   1989).
-- **No short selling does the most work.** It halves the jumpiness. This
+- **No short selling does the most work.** It halves the jumpiness
+  (1.02 to 0.48). This
   agrees with Jagannathan and Ma (2003): a no-short rule acts like a
   shrinkage of the covariance.
 - **The forecast is the weak input.** The 1Y returns of the basket are
-  12% to 257% a year. These stocks were selected for a high past
+  16% to 257% a year. These stocks were selected for a high past
   return, so their estimates are too high (selection bias). A lower
   trust in the forecast is the largest change of the weights after the
   long-only rule. So the forecast step comes before the covariance step.
 - **The covariance shrinkage changes little here.** 430 days for 8 stocks
   is 54 days for each stock, so the sample covariance is already good.
+  On this basket it does not change the jumpiness to two decimals.
   The page must say this. It is the lesson of chapter 8 (trust the
   covariance more than the return).
-- **Use the constant-correlation target.** A test with the
-  scaled-identity target (the target that scikit-learn uses) gave
+- **Use the constant-correlation target.** A test on the first draft
+  basket with the scaled-identity target (the target that scikit-learn uses) gave
   δ = 0.75 and moved MRNA (vol 154%) from 9% to 18%. That target pulls
   each variance toward the average, so a very volatile stock seems
   calmer. The constant-correlation target of Ledoit and Wolf (2004,
@@ -101,8 +111,8 @@ basket, in the order of `stats.tickers`. The axis has a center line at
 - A ghost bar (stone, 40% opacity) shows the weights of the step before,
   so the reader sees each change.
 - A dashed vertical line at the cap, when the cap is on.
-- Under the bars, a readout row in mono: `Sharpe 3.04 · gross 2.37 ·
-  max 42% · jumpiness 0.71`.
+- Under the bars, a readout row in mono: `Sharpe on paper 2.90 · bets
+  $2.25 per $1 · max 37% · jumpiness 1.02`.
 - Under the readout, a small "ladder" chart that is filled in as the
   reader scrolls: one dot for each step on two small axes, in-sample
   Sharpe and jumpiness. The reader sees one line go down a little and
@@ -136,10 +146,10 @@ come from the store, not from the table above.
 1. **"Let the optimizer off the leash."** The weights of the no-rules
    max Sharpe mix. "With no rules, the optimizer may sell stocks it does
    not own (a short sale) and use that cash to buy more of the others.
-   It bets $2.37 for each dollar you have." The short bars grow left.
+   It bets $2.25 for each dollar you have." The short bars grow left.
 2. **"Shake the data."** The button pulses. One press removes the last
    month. The bars jump, and the readout shows the jumpiness. "We
-   removed one month of 20. HAS went from 41% to 10%. The optimizer does
+   removed one month of 20. HAS went from 37% to 9%. The optimizer does
    not find the best stocks. It finds the largest errors in our guesses
    and bets on them. Researchers call it an *error maximizer*."
 3. **"Rule 1: no short selling."** Shorts go off. The left bars shrink
@@ -165,8 +175,8 @@ come from the store, not from the table above.
    the point: risk is easier to measure than return." The text uses the
    real δ and the days for each stock.
 7. **"The price of taming."** The ladder chart is complete. "Each rule
-   made the paper score a little worse, from 3.04 to 2.38. Each rule
-   made the plan much steadier, from 0.71 to 0.15. On new data, a
+   made the paper score a little worse, from 2.90 to 2.27. Each rule
+   made the plan much steadier, from 1.02 to 0.15. On new data, a
    steady plan usually does better than a plan fitted to noise. This
    project tested a tamed optimizer on 85 periods: it beat equal weight
    in about 60% of them, but the margin was within luck, and momentum
@@ -182,34 +192,39 @@ the code. After a pass, break the code and see a test fail.
 
 - `solveLinear(A, b)`: Gaussian elimination with partial pivoting.
   Throws when the matrix is singular.
-- `maxSharpeFree(meanDaily, covDaily, riskFreeDaily)`: w ∝ Σ⁻¹(μ − r),
-  divided by its sum. Throws, or returns null, when the sum is near 0.
-  Test: two uncorrelated assets with a known answer.
-- `projectCappedSimplex(v, cap)`: the nearest point to v with each
-  weight in [0, cap] and a sum of 1. Find a shift τ by bisection so that
-  Σ clip(vᵢ − τ, 0, cap) = 1. Test: the result sums to 1, each weight is
-  in range, and a point already in the set does not move.
-- `maxSharpeBounded(meanDaily, covDaily, riskFreeDaily, cap)`: projected
-  gradient ascent on the Sharpe ratio, from 1/n, with
-  `projectCappedSimplex`. Stop when the change is below 1e-10 or after
-  5,000 steps. For n ≤ 12 this is fast. Test: the weights of steps 2
-  and 3 of the table above, to 0.01, on a fixture of the default basket.
-  When the best excess return is not above 0, return the minimum
-  variance mix and a flag.
+- `maxSharpeFree(mean, cov, riskFree)`: w ∝ Σ⁻¹(μ − r), divided by its
+  sum. Returns null when the sum is not clearly above 0.
+  `minVarianceFree(cov)` is the fallback.
+- `projectBoxSimplex(v, lo, hi)`: the nearest point to v with each
+  weight in [lo, hi] and a sum of 1. lo < 0 allows shorts. The code
+  finds the shift τ exactly, between two breakpoints of the piecewise
+  linear sum (not by bisection), because the solver calls it thousands
+  of times.
+- `maxSharpeBounded(mean, cov, riskFree, lo, hi)`: projected gradient
+  ascent on the Sharpe ratio, with a step that grows after a good step
+  and halves after a bad one. It starts at 1/n, or at the highest-return
+  mix when 1/n does not beat cash. When no mix in the box beats cash, it
+  returns `minVarianceBounded` and a flag.
 - `ledoitWolfConstantCorrelation(rows)`: returns `{ delta, cov }`, from
-  Ledoit and Wolf (2004), with δ clipped to [0, 1]. Test: the diagonal
-  does not change, δ is in [0, 1], and δ = 0.208 on the fixture. The
-  fixture comes from the Python function below, so the page and the
-  pipeline agree.
+  Ledoit and Wolf (2004), with δ clipped to [0, 1]. The test fixture is
+  the same 30 × 4 table as `tests/test_shrinkage.py` (δ = 0.394), so the
+  page and the pipeline agree.
+- The solver tests compare with SciPy SLSQP (30 starts) on two sets of
+  annual inputs: one where the free solution is long-only, and one where
+  it shorts heavily.
 - `shrinkMean(mean, trust)`: trust × mean + (1 − trust) × the mean of
   the means.
 - `weightJumpiness(rows, settings, dropDays = 21)`: the sum of
   |Δw| between the full data and the data without the last `dropDays`
   rows.
-- `tameWeights(rows, settings)`: one entry point. `settings` is
+- `tameWeights(rows, settings, riskFreeDaily)`: one entry point.
+  `settings` is
   `{ shorts: boolean; cap: number | null; shrinkCov: boolean; trust: number }`.
-  It returns the weights, the performance, the gross exposure, the
-  maximum weight and the jumpiness.
+  A cap below 1/n is raised to 1/n.
+- `tameReport(rows, settings, options)`: the weights, the weights
+  without the last month, the performance, the gross exposure, the
+  maximum weight, the jumpiness and δ. The performance always uses the
+  raw sample mean and covariance: it is the score "on paper".
 
 The store keeps `tame: TameSettings` and adds `"tamed"` to
 `PortfolioKey`, so chapters 7 and 8 can use the tamed mix. Shorts are
@@ -227,9 +242,10 @@ The other functions of `portfolio.ts` follow `quant/`. Do the same here.
 - `quant/shrinkage.py`: `ledoit_wolf_constant_correlation(returns)`
   returns `(delta, cov)`. Do not use scikit-learn `LedoitWolf`: it uses
   the scaled-identity target (see the evidence above).
-- `tests/test_shrinkage.py`: TDD, as for the other modules. Test the
-  diagonal, the range of δ, a case with a known δ, and δ = 0.208 on the
-  default basket.
+- `tests/test_shrinkage.py`: TDD, as for the other modules. It checks
+  the vector code against a separate version with plain loops, the
+  diagonal, the range of δ, the n − 1 scale, and the δ of the fixture.
+  δ is 0.208 on the first draft basket and 0.164 on the default basket.
 - This function changes no default of the pipeline. A decision entry
   (D37) records it when it is used in a backtest.
 
@@ -268,3 +284,37 @@ The user agreed to these four points.
 - The page works at 390px and 1440px wide. `prefers-reduced-motion`
   shows the end state with no transition.
 - No console error.
+
+## Build notes (2026-11-30)
+
+Where the build differs from the brief above:
+
+- **Two sets of settings in the store.** `tame` holds the live controls.
+  `tamedSettings` holds the settings of the "tamed mix" of chapter 7. Only
+  "use this mix" changes `tamedSettings`. Without this, a reader who
+  scrolls back up through the chapter would reset the tamed mix to "no
+  rules" without knowing it. The default of both is the last preset.
+- **The steps set the controls only while the chapter is on the screen.**
+  The Scrolly reports only a change of step, so the chapter also sets the
+  controls of the active step when it comes into view (an
+  IntersectionObserver). A menu jump past the chapter changes nothing.
+- **The ghost** is a dashed outline, not a bar at 40% opacity. At step 2
+  (shake) it shows the weights without the last month. At the other
+  steps it shows the weights before the last change of the controls.
+- **The controls sit at the top of the pane body**, not in the footer.
+  The footer holds the legend and "use this mix".
+- **On a phone** (≤ 940px) the pane is short. The ladder shows only at
+  the last step, in place of the bars.
+- **IDs.** The new section is `#ch-tame`. The money and trust chapters
+  keep `#ch-06` and `#ch-07`, so old links still work. The menu bar and
+  the itinerary of the opening list the new chapter.
+- **Jumpiness** of step 4 on the first draft basket is 0.17 on the page
+  and 0.16 with SciPy. The two solvers stop at slightly different points.
+
+Checks: `pytest` 386 passed and 40 skipped (no warehouse in the build
+container). Vitest 131 passed. `tsc --noEmit` and `npm run build` pass.
+A Playwright pass at 1440 × 900 and 390 × 844 stepped through the
+chapter, pressed "shake the data" and "use this mix", and found no
+console error and no sideways scroll. Mutation checks: 7 in Python (6
+caught; the 7th was an equal sum, and the code now uses the simpler
+form) and 10 in TypeScript (10 caught).

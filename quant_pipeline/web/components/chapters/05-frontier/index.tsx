@@ -55,7 +55,7 @@ export default function FrontierChapter() {
           </p>
           <p>
             The dashed line from cash through the star is the <em>capital market line</em>. Click a marker, a
-            button, or any dot to see its weights. The next chapter puts your money into that pick.
+            button, or any dot to see its weights. The next chapter asks if the star is safe to trust.
           </p>
         </Step>
         <Step label="Your turn">

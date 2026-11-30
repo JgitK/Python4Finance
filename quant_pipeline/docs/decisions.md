@@ -22,6 +22,47 @@ Use this template for a new entry:
 
 ---
 
+## D37. Add a "Taming Markowitz" chapter to the web page
+
+- **Date:** 2026-11-30
+- **Role:** A product choice. It adds one function to `quant/` and
+  changes no default of the pipeline.
+- **Question:** The page never shows the optimizer fail. Every dart of
+  chapter 5 is long-only, so the reader does not see why the rules
+  exist. The research handoff of 2026-11-12 proposed a "Break" and a
+  "Tame" step.
+- **Options:**
+  1. Leave the page as it is, and explain the problem in chapter 8.
+  2. Add one chapter: the optimizer with no rules, then four fixes, one at
+     a time.
+- **Decision:** Option 2. `docs/web_chapter_tame.md` holds the brief and
+  the build notes. The user chose four points of the draft: the name
+  "jumpiness", the same Ledoit-Wolf function in `quant/`, the forecast
+  step before the covariance step, and a trust slider in place of the
+  robust objective of D36.
+- **Evidence:** On the default basket (8 stocks, 430 days), each fix
+  lowers the Sharpe ratio on paper a little (2.90 to 2.27) and lowers the
+  jumpiness a lot (1.02 to 0.15). Jumpiness is the sum of the weight
+  changes when the last 21 days are removed. No short selling does the
+  most (1.02 to 0.48). The Ledoit-Wolf step changes it by less than 0.01,
+  because 54 days for each stock already give a good sample covariance.
+  This is one basket on one date. It is an illustration, not a test.
+- **The shrinkage target:** `quant/shrinkage.py` uses the
+  constant-correlation target of Ledoit and Wolf (2004), not the
+  scaled-identity target of scikit-learn. The scaled-identity target
+  pulls each variance toward the mean, and on a test basket it doubled
+  the weight of the most volatile stock (9% to 18%).
+- **Tests:** `tests/test_shrinkage.py` (11 tests, including a separate
+  version with plain loops) and `web/lib/tame.test.ts` (33 tests, with
+  SciPy references and the same fixture as the Python test). Both came
+  first and failed for the missing code. Mutation checks: 7 in Python
+  (one survived: an equal sum, so the code now uses the simpler form)
+  and 10 in TypeScript (all caught).
+- **Results:** No default of the pipeline changed. The page has 8
+  chapters. `pytest`: 386 passed, 40 skipped (no warehouse). Vitest: 131
+  passed.
+- **Commits:** the commit of this entry.
+
 ## D36. Test the robust forecasts of Boyd et al. against equal weight
 
 - **Date:** 2026-11-12

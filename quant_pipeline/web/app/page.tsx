@@ -7,6 +7,7 @@ import IchimokuChapter from "@/components/chapters/02-ichimoku";
 import RiskChapter from "@/components/chapters/03-risk";
 import TogetherChapter from "@/components/chapters/04-together";
 import FrontierChapter from "@/components/chapters/05-frontier";
+import TameChapter from "@/components/chapters/05b-tame";
 import MoneyChapter from "@/components/chapters/06-money";
 import TrustChapter from "@/components/chapters/07-trust";
 import { Providers } from "./providers";
@@ -22,6 +23,7 @@ export default function Home() {
         <RiskChapter />
         <TogetherChapter />
         <FrontierChapter />
+        <TameChapter />
         <MoneyChapter />
         <TrustChapter />
       </main>

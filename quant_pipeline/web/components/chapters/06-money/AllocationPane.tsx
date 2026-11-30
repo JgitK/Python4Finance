@@ -23,6 +23,7 @@ const PORTFOLIOS: { key: PortfolioKey; label: string }[] = [
   { key: "maxSharpe", label: "max Sharpe" },
   { key: "minVol", label: "min volatility" },
   { key: "equal", label: "equal weight" },
+  { key: "tamed", label: "tamed mix" },
 ];
 const CAPTIONS: Record<Unit, string> = {
   weights: "Share of the money for each stock",

@@ -1,6 +1,6 @@
 "use client";
 
-// Chapter 7: how much to trust this. One pane that changes with the step:
+// Chapter 8 (folder 07-trust): how much to trust this. One pane that changes with the step:
 // error bars, the bootstrap scatter, the weight ranges, the scorecard, the
 // gap with the per-window chart, and the four rules.
 
@@ -40,7 +40,7 @@ export default function TrustChapter() {
   return (
     <Chapter
       id="ch-07"
-      number={7}
+      number={8}
       title={
         <>
           How much to <em>trust</em> this

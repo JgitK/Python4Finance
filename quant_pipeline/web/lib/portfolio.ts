@@ -490,3 +490,370 @@ export function standardErrorRange(
   const se = annualVol / Math.sqrt(years);
   return { low: annualReturn - z * se, high: annualReturn + z * se, se };
 }
+
+// ─── Taming Markowitz (chapter 6) ────────────────────────────────────────────
+//
+// The functions of docs/web_chapter_tame.md. The optimizer with no rules,
+// then four fixes: no short selling, a cap per stock, a shrunk forecast and
+// a shrunk covariance. quant/shrinkage.py has the same Ledoit-Wolf function.
+
+/** Solve A x = b by Gaussian elimination with partial pivoting. Throws when A is singular. */
+export function solveLinear(A: number[][], b: number[]): number[] {
+  const n = b.length;
+  const M = A.map((row, i) => [...row, b[i]]);
+  const scale = Math.max(1e-300, ...A.flat().map(Math.abs));
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) <= 1e-14 * scale) throw new Error("solveLinear: the matrix is singular");
+    if (p !== c) [M[p], M[c]] = [M[c], M[p]];
+    for (let r = c + 1; r < n; r++) {
+      const f = M[r][c] / M[c][c];
+      if (f === 0) continue;
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  const x = new Array<number>(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) {
+    let s = M[r][n];
+    for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k];
+    x[r] = s / M[r][r];
+  }
+  return x;
+}
+
+function dot(a: ArrayLike<number>, b: ArrayLike<number>): number {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+  return s;
+}
+
+function matVec(M: number[][], v: ArrayLike<number>): number[] {
+  return M.map((row) => dot(row, v));
+}
+
+/**
+ * The maximum Sharpe weights with no rules: w ∝ Σ⁻¹(μ − r), divided by the
+ * sum. Short weights are allowed and there is no cap. Gives null when the
+ * sum is not clearly above 0 (then no tangency portfolio exists).
+ * The units of `mean`, `cov` and `riskFree` must agree (all daily or all annual).
+ */
+export function maxSharpeFree(mean: number[], cov: number[][], riskFree: number): number[] | null {
+  const raw = solveLinear(
+    cov,
+    mean.map((m) => m - riskFree),
+  );
+  const s = raw.reduce((a, b) => a + b, 0);
+  const size = raw.reduce((a, b) => a + Math.abs(b), 0);
+  if (!(s > 1e-12 * Math.max(size, 1e-300)) || size === 0) return null;
+  return raw.map((x) => x / s);
+}
+
+/** The minimum variance weights with no rules: w ∝ Σ⁻¹ 1. */
+export function minVarianceFree(cov: number[][]): number[] {
+  const raw = solveLinear(
+    cov,
+    cov.map(() => 1),
+  );
+  const s = raw.reduce((a, b) => a + b, 0);
+  return raw.map((x) => x / s);
+}
+
+/**
+ * The nearest point to v with each weight in [lo, hi] and a sum of 1.
+ * The answer is clip(vᵢ − τ, lo, hi) for one shift τ. The sum is a
+ * piecewise linear function of τ, so the code finds τ between two of its
+ * breakpoints. Throws when no point of the box sums to 1 (n·hi < 1, the
+ * cap is too low).
+ */
+export function projectBoxSimplex(v: ArrayLike<number>, lo: number, hi: number): number[] {
+  const n = v.length;
+  if (n * hi < 1 - 1e-12 || n * lo > 1 + 1e-12) throw new Error("projectBoxSimplex: the cap is too low for the count of stocks");
+  const clipSum = (tau: number) => {
+    let s = 0;
+    for (let i = 0; i < n; i++) s += Math.min(hi, Math.max(lo, v[i] - tau));
+    return s;
+  };
+  const bps: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (Number.isFinite(lo)) bps.push(v[i] - lo);
+    if (Number.isFinite(hi)) bps.push(v[i] - hi);
+  }
+  bps.sort((a, b) => a - b);
+  let tau = bps[0];
+  let a = bps[0];
+  let sa = clipSum(a);
+  if (sa <= 1) tau = a - (1 - sa) / n;
+  else {
+    for (let k = 1; k < bps.length; k++) {
+      const b = bps[k];
+      const sb = clipSum(b);
+      if (sb <= 1) {
+        tau = sa === sb ? a : a + ((sa - 1) / (sa - sb)) * (b - a);
+        break;
+      }
+      a = b;
+      sa = sb;
+      tau = b + (sb - 1) / n; // beyond the last breakpoint: only reached with an infinite bound
+    }
+  }
+  const out = new Array<number>(n);
+  for (let i = 0; i < n; i++) out[i] = Math.min(hi, Math.max(lo, v[i] - tau));
+  return out;
+}
+
+/**
+ * Projected gradient ascent with a step that grows after a good step and
+ * halves after a bad one. It accepts only steps that raise f, so f never
+ * falls. Used for the bounded Sharpe ratio and the bounded variance.
+ */
+function projectedAscent(
+  f: (w: number[]) => number,
+  grad: (w: number[]) => number[],
+  start: number[],
+  lo: number,
+  hi: number,
+  maxIter = 20000,
+): number[] {
+  let w = projectBoxSimplex(start, lo, hi);
+  let fw = f(w);
+  const g0 = grad(w);
+  let t = 0.1 / Math.max(1e-300, ...g0.map(Math.abs));
+  let quiet = 0;
+  for (let it = 0; it < maxIter; it++) {
+    const g = grad(w);
+    const next = projectBoxSimplex(
+      w.map((x, i) => x + t * g[i]),
+      lo,
+      hi,
+    );
+    const fn = f(next);
+    if (fn > fw) {
+      let moved = 0;
+      for (let i = 0; i < w.length; i++) moved += Math.abs(next[i] - w[i]);
+      w = next;
+      fw = fn;
+      t *= 1.5;
+      quiet = moved < 1e-13 ? quiet + 1 : 0;
+      if (quiet >= 3) break;
+    } else {
+      t *= 0.5;
+      if (t < 1e-300) break;
+    }
+  }
+  return w;
+}
+
+/** The minimum variance weights with each weight in [lo, hi] and a sum of 1. */
+export function minVarianceBounded(cov: number[][], lo: number, hi: number): number[] {
+  const n = cov.length;
+  return projectedAscent(
+    (w) => -dot(w, matVec(cov, w)),
+    (w) => matVec(cov, w).map((x) => -2 * x),
+    equalWeights(n),
+    lo,
+    hi,
+  );
+}
+
+/** The weights in [lo, hi] with a sum of 1 and the highest expected return (a greedy fill). */
+function maxReturnBounded(mean: number[], lo: number, hi: number): number[] {
+  const n = mean.length;
+  const w = new Array<number>(n).fill(lo);
+  let left = 1 - n * lo;
+  const order = mean.map((_, i) => i).sort((a, b) => mean[b] - mean[a]);
+  for (const i of order) {
+    const add = Math.min(hi - lo, left);
+    w[i] += add;
+    left -= add;
+    if (left <= 0) break;
+  }
+  return w;
+}
+
+export interface BoundedResult {
+  weights: number[];
+  /** True when no mix earns more than cash: the weights are then the minimum variance mix. */
+  fallback: boolean;
+}
+
+/**
+ * The maximum Sharpe weights with each weight in [lo, hi] and a sum of 1.
+ * lo = 0 is long-only. A cap is hi < 1. lo < 0 allows short weights.
+ * When no mix in the box earns more than `riskFree`, the Sharpe ratio has
+ * no useful maximum, so the function gives the minimum variance mix.
+ */
+export function maxSharpeBounded(mean: number[], cov: number[][], riskFree: number, lo: number, hi: number): BoundedResult {
+  const n = mean.length;
+  const excess = mean.map((m) => m - riskFree);
+  const best = maxReturnBounded(excess, lo, hi);
+  if (!(dot(excess, best) > 0)) return { weights: minVarianceBounded(cov, lo, hi), fallback: true };
+  const even = projectBoxSimplex(equalWeights(n), lo, hi);
+  const start = dot(excess, even) > 0 ? even : best;
+  const sharpeOf = (w: number[]) => dot(excess, w) / Math.sqrt(Math.max(1e-300, dot(w, matVec(cov, w))));
+  const gradOf = (w: number[]) => {
+    const cw = matVec(cov, w);
+    const v = Math.max(1e-300, dot(w, cw));
+    const s = Math.sqrt(v);
+    const r = dot(excess, w);
+    return excess.map((e, i) => e / s - (r * cw[i]) / (v * s));
+  };
+  return { weights: projectedAscent(sharpeOf, gradOf, start, lo, hi), fallback: false };
+}
+
+/**
+ * Ledoit and Wolf (2004), "Honey, I shrunk the sample covariance matrix".
+ * The target keeps each variance and gives every pair the mean sample
+ * correlation. delta is calculated from the data and is in [0, 1].
+ * `cov` has the n − 1 scale of covarianceMatrix. Same as
+ * quant/shrinkage.py, and the tests use the same fixture.
+ */
+export function ledoitWolfConstantCorrelation(rows: number[][]): { delta: number; cov: number[][] } {
+  const T = rows.length;
+  const n = T > 0 ? rows[0].length : 0;
+  if (T < 3 || n < 2) throw new Error("ledoitWolfConstantCorrelation: need at least 3 days and 2 stocks");
+  const mean = meanVector(rows);
+  const y = rows.map((r) => r.map((x, i) => x - mean[i]));
+  for (let i = 0; i < n; i++) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const r of rows) {
+      lo = Math.min(lo, r[i]);
+      hi = Math.max(hi, r[i]);
+    }
+    if (hi === lo) throw new Error("ledoitWolfConstantCorrelation: a stock has no variance");
+  }
+  // Population moments (divide by T), as in the paper.
+  const S: number[][] = Array.from({ length: n }, () => new Array<number>(n).fill(0));
+  for (const r of y) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) S[i][j] += (r[i] * r[j]) / T;
+  const sd = S.map((row, i) => Math.sqrt(row[i]));
+  let corrSum = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) corrSum += S[i][j] / (sd[i] * sd[j]);
+  const rbar = corrSum / (n * (n - 1));
+  const F = S.map((row, i) => row.map((s, j) => (i === j ? s : rbar * sd[i] * sd[j])));
+
+  let piHat = 0;
+  let piDiag = 0;
+  let off = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      let pij = 0;
+      let theta = 0; // theta_{ii,ij}
+      for (const r of y) {
+        const cross = r[i] * r[j] - S[i][j];
+        pij += cross * cross;
+        theta += (r[i] * r[i] - S[i][i]) * cross;
+      }
+      pij /= T;
+      theta /= T;
+      piHat += pij;
+      if (i === j) piDiag += pij;
+      // The paper sums rbar/2 · (a_ij + a_ji) over i ≠ j. Each a_ij occurs two
+      // times, so this is rbar · Σ a_ij, with a_ij = (sd_j / sd_i) · theta_{ii,ij}.
+      else off += (sd[j] / sd[i]) * theta;
+    }
+  }
+  const rhoHat = piDiag + rbar * off;
+  let gammaHat = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) gammaHat += (F[i][j] - S[i][j]) ** 2;
+  const delta = gammaHat > 0 ? Math.min(1, Math.max(0, (piHat - rhoHat) / gammaHat / T)) : 0;
+  const k = T / (T - 1);
+  const cov = S.map((row, i) => row.map((s, j) => (delta * F[i][j] + (1 - delta) * s) * k));
+  // Make the result exactly symmetric.
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) cov[j][i] = cov[i][j];
+  return { delta, cov };
+}
+
+/** Pull each forecast toward the mean of the forecasts: trust · m + (1 − trust) · mean(m). */
+export function shrinkMean(mean: number[], trust: number): number[] {
+  const avg = mean.reduce((a, b) => a + b, 0) / Math.max(1, mean.length);
+  return mean.map((m) => trust * m + (1 - trust) * avg);
+}
+
+/** The four controls of chapter 6. */
+export interface TameSettings {
+  /** Allow short weights. */
+  shorts: boolean;
+  /** The largest weight of one stock (and the largest short), or null for no cap. */
+  cap: number | null;
+  /** Use the Ledoit-Wolf covariance in place of the sample covariance. */
+  shrinkCov: boolean;
+  /** 1 uses the sample mean. 0 gives every stock the same forecast. */
+  trust: number;
+}
+
+export interface TameWeights {
+  weights: number[];
+  /** The cap that was used: at least 1/n. null with no cap. */
+  cap: number | null;
+  /** True when no mix earns more than cash (the minimum variance mix is used). */
+  fallback: boolean;
+}
+
+/** The weights of the optimizer under the settings of chapter 6. `riskFreeDaily` is the daily risk-free rate. */
+export function tameWeights(rows: number[][], settings: TameSettings, riskFreeDaily: number): TameWeights {
+  const n = rows[0]?.length ?? 0;
+  const sampleMean = meanVector(rows);
+  const cov = settings.shrinkCov ? ledoitWolfConstantCorrelation(rows).cov : covarianceMatrix(rows, sampleMean);
+  const mean = shrinkMean(sampleMean, settings.trust);
+  const cap = settings.cap == null ? null : Math.max(settings.cap, 1 / n);
+  if (settings.shorts && cap == null) {
+    const w = maxSharpeFree(mean, cov, riskFreeDaily);
+    return w ? { weights: w, cap, fallback: false } : { weights: minVarianceFree(cov), cap, fallback: true };
+  }
+  const hi = cap ?? 1;
+  const lo = settings.shorts ? -hi : 0;
+  const r = maxSharpeBounded(mean, cov, riskFreeDaily, lo, hi);
+  return { weights: r.weights, cap, fallback: r.fallback };
+}
+
+/**
+ * How much the weights change when the last `dropDays` days are removed:
+ * the sum of |Δw|. 0 is no change. 2 is a full change of the portfolio.
+ * NaN when too few days are left.
+ */
+export function weightJumpiness(rows: number[][], settings: TameSettings, riskFreeDaily: number, dropDays = 21): number {
+  if (rows.length - dropDays < 3) return NaN;
+  const a = tameWeights(rows, settings, riskFreeDaily).weights;
+  const b = tameWeights(rows.slice(0, rows.length - dropDays), settings, riskFreeDaily).weights;
+  return a.reduce((s, x, i) => s + Math.abs(x - b[i]), 0);
+}
+
+export interface TameReport extends TameWeights {
+  /** The weights without the last `dropDays` days. */
+  shaken: number[];
+  /** Measured with the raw sample mean and covariance: the score "on paper". */
+  performance: Performance;
+  /** The sum of |w|. 1 for a long-only mix. */
+  gross: number;
+  maxWeight: number;
+  jumpiness: number;
+  /** The Ledoit-Wolf delta of the rows (also when shrinkCov is off). */
+  delta: number;
+}
+
+/** Everything the pane of chapter 6 shows for one set of settings. */
+export function tameReport(
+  rows: number[][],
+  settings: TameSettings,
+  options: { riskFree?: number; tradingDays?: number; dropDays?: number } = {},
+): TameReport {
+  const tradingDays = options.tradingDays ?? TRADING_DAYS;
+  const riskFree = options.riskFree ?? RISK_FREE;
+  const dropDays = options.dropDays ?? 21;
+  const rfDaily = riskFree / tradingDays;
+  const main = tameWeights(rows, settings, rfDaily);
+  const shaken =
+    rows.length - dropDays >= 3 ? tameWeights(rows.slice(0, rows.length - dropDays), settings, rfDaily).weights : main.weights;
+  const mean = meanVector(rows);
+  const cov = covarianceMatrix(rows, mean);
+  return {
+    ...main,
+    shaken,
+    performance: portfolioPerformance(main.weights, mean, cov, tradingDays, riskFree),
+    gross: main.weights.reduce((s, x) => s + Math.abs(x), 0),
+    maxWeight: Math.max(...main.weights.map(Math.abs)),
+    jumpiness: rows.length - dropDays >= 3 ? main.weights.reduce((s, x, i) => s + Math.abs(x - shaken[i]), 0) : NaN,
+    delta: ledoitWolfConstantCorrelation(rows).delta,
+  };
+}

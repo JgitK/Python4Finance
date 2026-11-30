@@ -22,8 +22,9 @@ const ITINERARY = [
   { n: "03", id: "ch-03", title: "One stock is a bumpy ride", line: "Return is the pay. Volatility is the price." },
   { n: "04", id: "ch-04", title: "How they move together", line: "The bend in the curve is the free lunch." },
   { n: "05", id: "ch-05", title: "Ten thousand portfolios", line: "Throw darts, and find the edge of the cloud." },
-  { n: "06", id: "ch-06", title: "Put the money in", line: "Turn weights into dollars and whole shares." },
-  { n: "07", id: "ch-07", title: "How much to trust this", line: "The honest part: what the method gets wrong." },
+  { n: "06", id: "ch-tame", title: "Taming Markowitz", line: "Watch the optimizer break, then add rules one at a time." },
+  { n: "07", id: "ch-06", title: "Put the money in", line: "Turn weights into dollars and whole shares." },
+  { n: "08", id: "ch-07", title: "How much to trust this", line: "The honest part: what the method gets wrong." },
 ];
 
 export default function Opening() {
@@ -86,7 +87,7 @@ export default function Opening() {
 
           <motion.nav
             className="win opening-map"
-            aria-label="The seven chapters"
+            aria-label="The eight chapters"
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: EASE, delay: 0.35 }}

@@ -6,6 +6,7 @@ const LINKS = [
   ["#ch-03", "Risk"],
   ["#ch-04", "Together"],
   ["#ch-05", "Frontier"],
+  ["#ch-tame", "Tame"],
   ["#ch-06", "Money"],
   ["#ch-07", "Trust"],
 ] as const;

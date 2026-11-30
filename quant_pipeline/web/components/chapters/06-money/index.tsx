@@ -1,6 +1,6 @@
 "use client";
 
-// Chapter 6: put the money in. Weights become dollars, then whole shares.
+// Chapter 7 (folder 06-money): put the money in. Weights become dollars, then whole shares.
 
 import { Chapter, Scrolly, Step } from "@/components/scrolly";
 import { useStore } from "@/lib/store";
@@ -12,7 +12,7 @@ export default function MoneyChapter() {
   return (
     <Chapter
       id="ch-06"
-      number={6}
+      number={7}
       title={
         <>
           Put the <em>money</em> in
@@ -23,8 +23,8 @@ export default function MoneyChapter() {
       <Scrolly pane={(step) => <AllocationPane step={step} />} paneLabel="Allocation of the money">
         <Step label="Weights">
           Start with the weights of the portfolio you chose. Each bar is one stock, coloured by its sector. The
-          bars add up to 100%, like slices of one pie. Use the switch in the pane to try max Sharpe, min volatility
-          or equal weight.
+          bars add up to 100%, like slices of one pie. Use the switch in the pane to try max Sharpe, min volatility,
+          equal weight or the tamed mix of chapter 6.
         </Step>
         <Step label="Dollars">
           Now the pie gets a price tag. Multiply each weight by your <strong>{dollars(amount)}</strong>, and the

@@ -26,6 +26,7 @@ import {
   meanVector,
   monteCarlo,
   portfolioPerformance,
+  tameWeights,
   weightsAt,
   DEFAULT_SEED,
   RISK_FREE,
@@ -34,6 +35,7 @@ import {
   type FrontierPoint,
   type MonteCarloResult,
   type Performance,
+  type TameSettings,
 } from "./portfolio";
 import type { Ichimoku, Leader, WindowKey } from "./types";
 
@@ -47,13 +49,19 @@ export const AMOUNT_MIN = 100;
 export const AMOUNT_MAX = 10_000_000;
 export const MC_PORTFOLIOS = 10_000;
 export const MC_SEED = DEFAULT_SEED;
+/**
+ * The settings of chapter 6 at its last step: no shorts, a cap of 25%, a
+ * forecast trust of 50% and the Ledoit-Wolf covariance. The page starts
+ * here, so the "tamed" portfolio is useful before the reader gets there.
+ */
+export const TAME_DEFAULT: TameSettings = { shorts: false, cap: 0.25, shrinkCov: true, trust: 0.5 };
 /** The count of sectors in the default basket. */
 export const DEFAULT_SECTORS = 8;
 export const WINDOW_KEYS: WindowKey[] = ["1M", "3M", "6M", "1Y", "2Y", "5Y"];
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export type PortfolioKey = "maxSharpe" | "minVol" | "equal";
+export type PortfolioKey = "maxSharpe" | "minVol" | "equal" | "tamed";
 /** A named portfolio, or the index of a dot of the Monte Carlo cloud. */
 export type SelectedPortfolio = PortfolioKey | number;
 
@@ -109,6 +117,10 @@ export interface StoreValue {
   amount: number;
   selectedPortfolio: SelectedPortfolio;
   fractional: boolean;
+  /** The four controls of chapter 6, as the reader sees them now. */
+  tame: TameSettings;
+  /** The settings of the "tamed" portfolio: set by "Use this mix" in chapter 6. Never with shorts. */
+  tamedSettings: TameSettings;
 
   // Actions
   setBasket: (tickers: string[]) => void;
@@ -120,6 +132,9 @@ export interface StoreValue {
   setAmount: (amount: number) => void;
   setSelectedPortfolio: (p: SelectedPortfolio) => void;
   setFractional: (on: boolean) => void;
+  setTame: (next: TameSettings | ((prev: TameSettings) => TameSettings)) => void;
+  /** Keep the current controls as the tamed mix (shorts off) and select it. */
+  keepTamedMix: () => void;
   canAdd: boolean;
   canRemove: boolean;
 
@@ -198,6 +213,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [amount, setAmountRaw] = useState<number>(DEFAULT_AMOUNT);
   const [selectedPortfolio, setSelectedPortfolio] = useState<SelectedPortfolio>("maxSharpe");
   const [fractional, setFractional] = useState(false);
+  const [tame, setTame] = useState<TameSettings>(TAME_DEFAULT);
+  const [tamedSettings, setTamedSettings] = useState<TameSettings>(TAME_DEFAULT);
+  const keepTamedMix = useCallback(() => {
+    setTamedSettings({ ...tame, shorts: false });
+    setSelectedPortfolio("tamed");
+  }, [tame]);
 
   useEffect(() => {
     let live = true;
@@ -302,6 +323,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
   const frontier = useMemo(() => (mc ? frontierHull(mc.risk, mc.ret) : []), [mc]);
 
+  // The tamed mix of chapter 6. The money plan buys shares only, so this
+  // portfolio never has short weights, even when the reader allows them.
+  const tamedWeights = useMemo(() => {
+    if (!stats) return null;
+    try {
+      return tameWeights(stats.aligned.rows, { ...tamedSettings, shorts: false }, riskFree / tradingDays).weights;
+    } catch {
+      return null;
+    }
+  }, [stats, tamedSettings, riskFree, tradingDays]);
+
   const portfolios = useMemo<Record<PortfolioKey, NamedPortfolio> | null>(() => {
     if (!stats || !mc || mc.maxSharpeIndex < 0) return null;
     const t = stats.tickers;
@@ -309,8 +341,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       maxSharpe: named("maxSharpe", "Maximum Sharpe", weightsAt(mc, mc.maxSharpeIndex), t, stats, riskFree, tradingDays, mc.maxSharpeIndex),
       minVol: named("minVol", "Minimum volatility", weightsAt(mc, mc.minVolIndex), t, stats, riskFree, tradingDays, mc.minVolIndex),
       equal: named("equal", "Equal weight", equalWeights(t.length), t, stats, riskFree, tradingDays, null),
+      tamed: named("tamed", "Tamed mix", tamedWeights ?? equalWeights(t.length), t, stats, riskFree, tradingDays, null),
     };
-  }, [stats, mc, riskFree, tradingDays]);
+  }, [stats, mc, riskFree, tradingDays, tamedWeights]);
 
   const selected = useMemo<NamedPortfolio | null>(() => {
     if (!portfolios || !stats || !mc) return null;
@@ -335,6 +368,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       amount,
       selectedPortfolio,
       fractional,
+      tame,
+      tamedSettings,
       setBasket,
       addTicker,
       removeTicker,
@@ -344,6 +379,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setAmount,
       setSelectedPortfolio,
       setFractional,
+      setTame,
+      keepTamedMix,
       canAdd: basket.length < BASKET_MAX,
       canRemove: basket.length > BASKET_MIN,
       sectorOf,
@@ -357,7 +394,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       selected,
     }),
     [
-      status, error, data, riskFree, tradingDays, basket, windowKey, amount, selectedPortfolio, fractional,
+      status, error, data, riskFree, tradingDays, basket, windowKey, amount, selectedPortfolio, fractional, tame, tamedSettings, keepTamedMix,
       setBasket, addTicker, removeTicker, toggleTicker, resetBasket, setAmount, sectorOf, priceOf, leaders,
       defaultBasket, stats, mc, frontier, portfolios, selected,
     ],
