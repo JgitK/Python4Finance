@@ -22,6 +22,52 @@ Use this template for a new entry:
 
 ---
 
+## D39. Refresh the web data each weekday, with four ranking windows
+
+- **Date:** 2026-12-01
+- **Role:** A product choice. It changes no default of the backtest.
+- **Question:** The user wants the page to find the top stocks by
+  cumulative return each day, for a ranking window of 1 month, 6 months,
+  1 year or 2 years, all calculated beforehand. The page data was from
+  2026-10-30, and no job refreshed it.
+- **Decision:**
+  - The windows are 1M, 6M, 1Y and 2Y. 3M and 5Y are gone (5Y had no
+    data, because the prices start in 2022). A steady leader is in the
+    top 5 of its sector on both 6M and 1Y.
+  - `quant/refresh.py` adds the newest days for the current S&P 500
+    members and SPY. When the overlap days disagree with the stored
+    prices by more than 0.5%, it downloads the full history of that stock
+    again. When more than 5% of the stocks fail, it writes nothing.
+  - `refresh_web_data.py` runs the refresh, the dbt build and the export.
+    `.github/workflows/daily-web-data.yml` runs it at 22:47 UTC on
+    weekdays and commits the JSON files. The price file goes to the
+    Actions cache, not to git.
+- **Evidence (the first real run, 2026-12-01):** 499 stocks updated,
+  8,982 new rows, 0 failed, 12.5 minutes in all (the dbt build took 10
+  seconds). The last date moved from 2026-10-30 to 2026-11-25. The
+  source was 4 trading days behind on 2026-12-01, so the page shows the
+  newest day of the source, not always the last trading day.
+  - **SNDK was restated.** It split 8 for 1 in November. The source now
+    gives every old close at one eighth (1,150.89 became 143.86). Without
+    the overlap check, the file would show a false fall of 87.5% in one
+    day.
+  - A first run with all 1,789 stocks (the Nasdaq universe too) did not
+    end in 30 minutes: each call takes 1 to 3 seconds. The page needs
+    only the S&P 500, so the refresh asks only for those.
+  - dbt: PASS 89, WARN 2, ERROR 0. The two warnings are tests at warn
+    level: tickers with no sector (the Nasdaq universe) and 4 current
+    members whose newest price is older than the others (KVUE, PSKY,
+    BF.B, WBD).
+- **Tests:** 10 tests in `tests/test_refresh.py` (a fake source, no
+  network). They came first and failed for the missing module. Six
+  mutations: five failed a test at once, and the sixth (a restated stock
+  that keeps its old rows) led to a new check for duplicate days.
+- **Not done:** the S&P 500 membership seed is not refreshed each day. A
+  stock that joins the index after the seed was built is not in the page
+  until the seed is built again (`quant.reference`).
+- **Commits:** `e5cd584`, `33fb2bd`, `8ce8b7e` and the commit of
+  this entry and the data.
+
 ## D38. Cut the page to five chapters, and pull each forecast by its own uncertainty
 
 - **Date:** 2026-12-01
