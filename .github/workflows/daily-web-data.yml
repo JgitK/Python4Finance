@@ -93,4 +93,6 @@ jobs:
           fi
           as_of=$(python -c "import json; print(json.load(open('web/public/data/meta.json'))['asOf'])")
           git commit -m "Refresh the web data to ${as_of}"
-          git push
+          # The weekly job also commits to this branch. Take its commits first.
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
