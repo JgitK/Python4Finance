@@ -15,7 +15,7 @@ import { useStore } from "@/lib/store";
 import { dollars, num, pct } from "@/lib/theme";
 import { usePaneGate } from "../03-risk/kit";
 import coreStyles from "../03-risk/core.module.css";
-import { capFloor, presetOfStep, sameSettings } from "./helpers";
+import { capFloor, LAST_STEP, PRESETS, presetOfStep, sameSettings } from "./helpers";
 import { Ladder } from "./Ladder";
 import { WeightsChart } from "./WeightsChart";
 import styles from "./tame.module.css";
@@ -55,15 +55,6 @@ function Controls({ tame, setTame, n, shaking, onShake }: {
           title="Allow the optimizer to sell stocks it does not own"
         >
           short selling {tame.shorts ? "on" : "off"}
-        </button>
-        <button
-          type="button"
-          className={`chip-btn${tame.shrinkCov ? " on" : ""}`}
-          aria-pressed={tame.shrinkCov}
-          onClick={() => setTame({ ...tame, shrinkCov: !tame.shrinkCov })}
-          title="Ledoit-Wolf shrinkage of the covariance, toward one correlation for every pair"
-        >
-          shrink risk table {tame.shrinkCov ? "on" : "off"}
         </button>
         <button type="button" className={`pane-btn ${styles.push}`} onClick={onShake} disabled={shaking}>
           {shaking ? "shaking…" : "shake the data"}
@@ -171,12 +162,12 @@ export function TamePane({ step, model }: { step: number; model: TameModel | nul
         </span>
       ) : null}
       <span className={styles.push}>
-        {kept ? <span className={styles.done}>✓ chapter 7 uses this mix</span> : null}
+        {kept ? <span className={styles.done}>✓ chapter 5 uses this mix</span> : null}
         <button
           type="button"
           className={narrow ? "pane-btn" : "mac-btn"}
           disabled={tame.shorts || !current || kept}
-          title={tame.shorts ? "Turn off short selling first: the money plan buys shares only." : "Use these settings in chapter 7"}
+          title={tame.shorts ? "Turn off short selling first: the money plan buys shares only." : "Use these settings in chapter 5"}
           onClick={keepTamedMix}
         >
           use this mix
@@ -190,9 +181,20 @@ export function TamePane({ step, model }: { step: number; model: TameModel | nul
   else if (!model || !current || !view) body = <p className={coreStyles.message}>Calculating…</p>;
   else {
     const preset = presetOfStep(step);
-    const shown = step >= 6 ? 5 : preset + 1;
+    const shown = step >= LAST_STEP ? PRESETS.length : preset + 1;
     // On a phone the pane is short: the ladder takes the place of the bars at the last step only.
-    const ladderOnly = narrow && step >= 6;
+    const ladderOnly = narrow && step >= LAST_STEP;
+    // The pull of each stock: the most and the least certain forecast.
+    let pull: string | null = null;
+    if (current.keep && tame.trust < 1) {
+      let lo = 0;
+      let hi = 0;
+      current.keep.forEach((k, i) => {
+        if (k < current.keep![lo]) lo = i;
+        if (k > current.keep![hi]) hi = i;
+      });
+      pull = `${model.tickers[lo]} keeps ${pct(current.keep[lo], 0)} of its lead (least certain) · ${model.tickers[hi]} keeps ${pct(current.keep[hi], 0)}`;
+    }
     const showBars = !ladderOnly;
     const showLadder = !narrow || ladderOnly;
     body = (
@@ -224,6 +226,7 @@ export function TamePane({ step, model }: { step: number; model: TameModel | nul
             <abbr title={JUMPINESS_HELP}>jumpiness</abbr> <strong>{num(current.jumpiness, 2)}</strong>
           </span>
         </div>
+        {pull ? <p className={styles.note}><b>Pull to the mean:</b> {pull}</p> : null}
         {current.fallback ? (
           <p className={styles.note}>
             <b>No mix earns more than cash</b> with these forecasts, so the optimizer gives the calmest mix (minimum

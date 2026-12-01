@@ -22,6 +22,61 @@ Use this template for a new entry:
 
 ---
 
+## D38. Cut the page to five chapters, and pull each forecast by its own uncertainty
+
+- **Date:** 2026-12-01
+- **Role:** A product choice. It adds one function to `quant/` and
+  changes no default of the pipeline.
+- **Question:** The user found the page of D35 and D37 too long (8
+  chapters, about 45 steps). The user stated the main points: momentum
+  selects the stocks, with Ichimoku as a visual check of the timing (not a
+  filter, D27); Markowitz gives the best mix for a level of risk; the
+  weights are very sensitive to errors in the forecasts; so limit each
+  weight, and pull each forecast toward the mean, more when its future is
+  less certain. The covariance matrix is important.
+- **Decision:** Five chapters, 23 steps:
+  1. **Find the candidates:** the momentum ranking, then the Ichimoku chart
+     as a timing view. It never removes a stock.
+  2. **The best mix:** the correlation and covariance heatmap, then the
+     cloud, the frontier and the maximum Sharpe mix.
+  3. **It's fragile:** the optimizer with no rules, and the shake.
+  4. **Tame it:** no short selling, a cap of 25%, and the pull by
+     uncertainty.
+  5. **Your portfolio:** weights, dollars or shares, whole or fractional,
+     and the scorecard in one step.
+
+  The risk scatter, the two-stock curve, the trust chapter and the
+  Ledoit-Wolf toggle are off the page. Their code and tests stay, and
+  `app/page.tsx` says how to show one again. The tamed mix is now the
+  default selection of chapter 5.
+- **The pull by uncertainty:** `shrink_mean_by_uncertainty` in
+  `quant/shrinkage.py` and `shrinkMeanByUncertainty` in
+  `web/lib/portfolio.ts`. Each stock keeps
+  keep_i = tau^2 / (tau^2 + se_i^2) of its gap from the average, with
+  se_i = sd_i / sqrt(T). The data estimates tau:
+  tau_hat^2 = var(means) - mean(se^2), with a floor of
+  (0.25 sd(means))^2. The trust slider sets tau = tau_hat t / (1 - t).
+- **Evidence for the default trust of 30%:** On the default basket, the
+  pull at 50% made the weights jumpier than the cap alone (0.34 against
+  0.29). On 21 baskets (the default basket and 20 random baskets of 8 1Y
+  leaders, one per sector, seed 7), the pull at 50% was jumpier than the
+  cap alone on 9 baskets, and at 30% on none. At 30% the mean jumpiness is
+  0.08 for the pull by uncertainty and 0.07 for the uniform pull of D37.
+  At 50% the steady stocks keep approximately 90% of their gap, and that
+  is still too much trust. **Caution:** 30% was chosen after this look at
+  the same data. It is a default for a teaching page, not a tested
+  parameter.
+- **Results on the default basket:** jumpiness 1.02 (no rules), 0.48 (no
+  shorts), 0.29 (cap), 0.20 (pull at 30%). Sharpe on paper 2.90 to 2.02.
+  MRNA keeps 6% of its gap and HST 64%.
+- **Tests:** 10 new Python tests (a by-hand formula, the order of the
+  pulls, the ends of the slider, a pinned fixture) and 6 new TypeScript
+  tests on the same fixture. Five Python mutations, all caught. `pytest`:
+  396 passed, 40 skipped. Vitest: 138 passed. A Playwright walk of all 23
+  steps at 1440 and 390 px wide found no console error and no sideways
+  scroll.
+- **Commits:** the commit of this entry.
+
 ## D37. Add a "Taming Markowitz" chapter to the web page
 
 - **Date:** 2026-11-30

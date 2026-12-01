@@ -53,7 +53,7 @@ function WindowControl() {
   );
 }
 
-function PickPane({ step }: { step: number }) {
+export function PickPane({ step }: { step: number }) {
   const { leaders, windowKey, data, basket, setBasket, resetBasket, canAdd } = useStore();
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

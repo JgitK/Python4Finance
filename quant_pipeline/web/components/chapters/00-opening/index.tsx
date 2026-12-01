@@ -17,14 +17,11 @@ const stagger = {
 };
 
 const ITINERARY = [
-  { n: "01", id: "ch-01", title: "Pick the winners", line: "Start with what went up, and see how much of it is luck." },
-  { n: "02", id: "ch-02", title: "Test the timing", line: "Read an Ichimoku chart for each pick." },
-  { n: "03", id: "ch-03", title: "One stock is a bumpy ride", line: "Return is the pay. Volatility is the price." },
-  { n: "04", id: "ch-04", title: "How they move together", line: "The bend in the curve is the free lunch." },
-  { n: "05", id: "ch-05", title: "Ten thousand portfolios", line: "Throw darts, and find the edge of the cloud." },
-  { n: "06", id: "ch-tame", title: "Taming Markowitz", line: "Watch the optimizer break, then add rules one at a time." },
-  { n: "07", id: "ch-06", title: "Put the money in", line: "Turn weights into dollars and whole shares." },
-  { n: "08", id: "ch-07", title: "How much to trust this", line: "The honest part: what the method gets wrong." },
+  { n: "01", id: "ch-01", title: "Find the candidates", line: "Momentum picks the stocks. Ichimoku helps you judge the timing." },
+  { n: "02", id: "ch-02", title: "The best mix", line: "How the stocks move together, and the most return for each unit of risk." },
+  { n: "03", id: "ch-03", title: "It's fragile", line: "With no rules, the optimizer bets big on lucky numbers." },
+  { n: "04", id: "ch-04", title: "Tame it", line: "Limit each stock, and pull unsure forecasts toward the average." },
+  { n: "05", id: "ch-05", title: "Your portfolio", line: "Weights, dollars or shares, and how much to trust them." },
 ];
 
 export default function Opening() {
@@ -51,12 +48,11 @@ export default function Opening() {
 
             <motion.p className="opening-lede" variants={fadeUp}>
               In 1952 Harry Markowitz turned that old proverb into arithmetic. On this page you do his method by
-              hand, with real prices: pick the stocks, check the timing, see how they move together, search ten
-              thousand mixes, and put{" "}
+              hand, with real prices: pick the stocks, find the best mix, see why it is fragile, tame it, and put{" "}
               <strong className="opening-amount" aria-live="polite">
                 {dollars(amount)}
               </strong>{" "}
-              to work. Then we ask the hard question: how much of the answer can you trust?
+              to work.
             </motion.p>
 
             <motion.div variants={fadeUp} className="opening-money">
@@ -68,10 +64,10 @@ export default function Opening() {
                 <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
                   <path d="M6 2v7M3 6l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                Start with the winners
+                Start with the candidates
               </a>
-              <a className="mac-btn" href="#ch-07">
-                Skip to the honest part
+              <a className="mac-btn" href="#ch-03">
+                Skip to why it breaks
               </a>
             </motion.div>
 
@@ -87,7 +83,7 @@ export default function Opening() {
 
           <motion.nav
             className="win opening-map"
-            aria-label="The eight chapters"
+            aria-label="The five chapters"
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: EASE, delay: 0.35 }}

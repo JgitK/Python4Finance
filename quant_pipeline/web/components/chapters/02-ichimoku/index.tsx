@@ -54,7 +54,7 @@ function Legend({ step }: { step: number }) {
   );
 }
 
-function IchimokuPane({ step }: { step: number }) {
+export function IchimokuPane({ step }: { step: number }) {
   const { basket, removeTicker, canRemove } = useStore();
   const [pick, setPick] = useState<string | null>(null);
   const ticker = pick && basket.includes(pick) ? pick : basket[0];
@@ -102,8 +102,8 @@ function IchimokuPane({ step }: { step: number }) {
         {step >= 4 ? (
           <p style={{ margin: 0, fontSize: 11.5, color: "var(--tan-deep)", lineHeight: 1.35 }}>
             {compact
-              ? "Honest note: in our tests (D24) an Ichimoku gate lowered the result. Timing info, not a filter."
-              : "Honest note: in this project's tests, an Ichimoku gate lowered the result (D24). Use the chart for timing, not as a filter."}
+              ? "A second look for timing, not a tested signal. It never removes a stock."
+              : "A second look for timing, not a tested signal. As a filter it lowered the results (D24), so it never removes a stock."}
           </p>
         ) : null}
       </div>

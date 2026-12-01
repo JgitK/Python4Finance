@@ -1,5 +1,11 @@
 # Web plan: a scrollytelling walk through Markowitz
 
+> **Update 2026-12-01 (D38):** the page now has five chapters, not seven:
+> find the candidates, the best mix, it's fragile, tame it, and your
+> portfolio. `web/app/page.tsx` lists them. This plan still describes the
+> panes, the data contract and the theme. The chapter list below is the
+> first version.
+
 Status: plan, 2026-11-09. Decision D35 records the choice of Next.js.
 This file is the brief for each agent that builds a part. Read all of it
 before you write code.

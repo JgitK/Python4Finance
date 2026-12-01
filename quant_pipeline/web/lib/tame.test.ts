@@ -15,7 +15,9 @@ import {
   portfolioPerformance,
   projectBoxSimplex,
   shrinkMean,
+  shrinkMeanByUncertainty,
   solveLinear,
+  standardErrors,
   tameReport,
   tameWeights,
   weightJumpiness,
@@ -325,5 +327,50 @@ describe("tameReport", () => {
     const r = tameReport(SHIFTED, { shorts: true, cap: null, shrinkCov: false, trust: 1 }, { riskFree: 0.045, tradingDays: 252 });
     expect(r.gross).toBeCloseTo(r.weights.reduce((a, b) => a + Math.abs(b), 0), 12);
     expect(r.gross).toBeGreaterThan(1);
+  });
+});
+
+describe("shrinkMeanByUncertainty", () => {
+  // The same values as tests/test_shrinkage.py (UNCERTAIN_FIXTURE_*).
+  it("gives the keep and the means of quant/shrinkage.py on the fixture at trust 0.5", () => {
+    const r = shrinkMeanByUncertainty(meanVector(FIXTURE), standardErrors(FIXTURE), 0.5);
+    expectWeights(r.keep, [0.016572102352832924, 0.031554072100685886, 0.027337423865006635, 0.016107373818867884], 12);
+    expectWeights(r.mean, [-0.0019742883355018457, -0.0020167245838983057, -0.0019085528006642552, -0.0019372304355918996], 14);
+  });
+
+  it("pulls a less certain stock harder", () => {
+    const r = shrinkMeanByUncertainty([0.001, 0.003, 0.001, 0.003], [0.0005, 0.0005, 0.004, 0.004], 0.5);
+    expect(r.keep[0]).toBeGreaterThan(r.keep[2]);
+    expect(r.keep[1]).toBeGreaterThan(r.keep[3]);
+  });
+
+  it("gives every stock the average at trust 0 and changes nothing at trust 1", () => {
+    const mean = [0.001, 0.003, 0.002];
+    const se = [0.001, 0.002, 0.003];
+    expectWeights(shrinkMeanByUncertainty(mean, se, 0).mean, [0.002, 0.002, 0.002], 14);
+    const one = shrinkMeanByUncertainty(mean, se, 1);
+    expectWeights(one.mean, mean, 14);
+    expectWeights(one.keep, [1, 1, 1], 14);
+  });
+
+  it("throws on a trust outside [0, 1]", () => {
+    expect(() => shrinkMeanByUncertainty([0.1, 0.2], [0.1, 0.1], 1.5)).toThrow(/trust/);
+  });
+});
+
+describe("standardErrors", () => {
+  it("is the sample standard deviation over the square root of the days", () => {
+    const cov = covarianceMatrix(FIXTURE);
+    standardErrors(FIXTURE).forEach((se, i) => expect(se).toBeCloseTo(Math.sqrt(cov[i][i] / FIXTURE.length), 15));
+  });
+});
+
+describe("tameWeights with the pull by uncertainty", () => {
+  it("uses the shrunk means of shrinkMeanByUncertainty", () => {
+    const settings: TameSettings = { shorts: false, cap: 0.5, shrinkCov: false, trust: 0.5, uncertainty: true };
+    const got = tameWeights(SHIFTED, settings, RF_DAILY).weights;
+    const mean = shrinkMeanByUncertainty(meanVector(SHIFTED), standardErrors(SHIFTED), 0.5).mean;
+    const want = maxSharpeBounded(mean, covarianceMatrix(SHIFTED), RF_DAILY, 0, 0.5).weights;
+    expectWeights(got, want, 10);
   });
 });

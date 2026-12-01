@@ -770,6 +770,43 @@ export function shrinkMean(mean: number[], trust: number): number[] {
   return mean.map((m) => trust * m + (1 - trust) * avg);
 }
 
+/** The standard error of each mean: the sample standard deviation / sqrt(days). */
+export function standardErrors(rows: number[][]): number[] {
+  const cov = covarianceMatrix(rows);
+  return cov.map((row, i) => Math.sqrt(row[i] / rows.length));
+}
+
+/**
+ * "Regress to the mean" with a separate pull for each stock: a less
+ * certain mean (a larger standard error) moves more toward the average.
+ *
+ *   keep_i = tau² / (tau² + se_i²),   new_i = avg + keep_i · (mean_i − avg)
+ *
+ * tau is the spread of the true means across the stocks. The data
+ * estimates it: tauHat² = var(means) − mean(se²), with a floor of
+ * (0.25 · sd(means))². `trust` scales it: tau = tauHat · trust / (1 − trust).
+ * Trust 0 gives every stock the average, 0.5 uses the estimate of the data,
+ * and 1 keeps the sample means. Same as shrink_mean_by_uncertainty in
+ * quant/shrinkage.py, with the same test fixture.
+ */
+export function shrinkMeanByUncertainty(
+  mean: number[],
+  se: number[],
+  trust: number,
+): { mean: number[]; keep: number[]; tauHat: number } {
+  if (!(trust >= 0 && trust <= 1)) throw new Error(`shrinkMeanByUncertainty: trust must be in [0, 1], got ${trust}`);
+  const n = mean.length;
+  const avg = mean.reduce((a, b) => a + b, 0) / n;
+  const spread = n > 1 ? mean.reduce((a, m) => a + (m - avg) ** 2, 0) / (n - 1) : 0;
+  const noise = se.reduce((a, x) => a + x * x, 0) / n;
+  const tau2Hat = Math.max(spread - noise, 0.25 ** 2 * spread);
+  const tauHat = Math.sqrt(tau2Hat);
+  if (trust >= 1) return { mean: [...mean], keep: mean.map(() => 1), tauHat };
+  const tau2 = tau2Hat * (trust / (1 - trust)) ** 2;
+  const keep = se.map((x) => (tau2 + x * x > 0 ? tau2 / (tau2 + x * x) : 0));
+  return { mean: mean.map((m, i) => avg + keep[i] * (m - avg)), keep, tauHat };
+}
+
 /** The four controls of chapter 6. */
 export interface TameSettings {
   /** Allow short weights. */
@@ -780,6 +817,11 @@ export interface TameSettings {
   shrinkCov: boolean;
   /** 1 uses the sample mean. 0 gives every stock the same forecast. */
   trust: number;
+  /**
+   * true: pull each forecast by its own uncertainty (shrinkMeanByUncertainty).
+   * false or absent: pull every forecast by the same share (shrinkMean).
+   */
+  uncertainty?: boolean;
 }
 
 export interface TameWeights {
@@ -788,6 +830,8 @@ export interface TameWeights {
   cap: number | null;
   /** True when no mix earns more than cash (the minimum variance mix is used). */
   fallback: boolean;
+  /** With the pull by uncertainty: the share of its gap from the average that each forecast keeps. Else null. */
+  keep: number[] | null;
 }
 
 /** The weights of the optimizer under the settings of chapter 6. `riskFreeDaily` is the daily risk-free rate. */
@@ -795,16 +839,18 @@ export function tameWeights(rows: number[][], settings: TameSettings, riskFreeDa
   const n = rows[0]?.length ?? 0;
   const sampleMean = meanVector(rows);
   const cov = settings.shrinkCov ? ledoitWolfConstantCorrelation(rows).cov : covarianceMatrix(rows, sampleMean);
-  const mean = shrinkMean(sampleMean, settings.trust);
+  const pulled = settings.uncertainty ? shrinkMeanByUncertainty(sampleMean, standardErrors(rows), settings.trust) : null;
+  const keep = pulled ? pulled.keep : null;
+  const mean = pulled ? pulled.mean : shrinkMean(sampleMean, settings.trust);
   const cap = settings.cap == null ? null : Math.max(settings.cap, 1 / n);
   if (settings.shorts && cap == null) {
     const w = maxSharpeFree(mean, cov, riskFreeDaily);
-    return w ? { weights: w, cap, fallback: false } : { weights: minVarianceFree(cov), cap, fallback: true };
+    return w ? { weights: w, cap, fallback: false, keep } : { weights: minVarianceFree(cov), cap, fallback: true, keep };
   }
   const hi = cap ?? 1;
   const lo = settings.shorts ? -hi : 0;
   const r = maxSharpeBounded(mean, cov, riskFreeDaily, lo, hi);
-  return { weights: r.weights, cap, fallback: r.fallback };
+  return { weights: r.weights, cap, fallback: r.fallback, keep };
 }
 
 /**

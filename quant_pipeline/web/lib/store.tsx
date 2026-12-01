@@ -50,11 +50,11 @@ export const AMOUNT_MAX = 10_000_000;
 export const MC_PORTFOLIOS = 10_000;
 export const MC_SEED = DEFAULT_SEED;
 /**
- * The settings of chapter 6 at its last step: no shorts, a cap of 25%, a
- * forecast trust of 50% and the Ledoit-Wolf covariance. The page starts
+ * The settings of chapter 4 at its last step: no shorts, a cap of 25%, and
+ * each forecast pulled toward the average by its own uncertainty (trust 30%). The page starts
  * here, so the "tamed" portfolio is useful before the reader gets there.
  */
-export const TAME_DEFAULT: TameSettings = { shorts: false, cap: 0.25, shrinkCov: true, trust: 0.5 };
+export const TAME_DEFAULT: TameSettings = { shorts: false, cap: 0.25, shrinkCov: false, trust: 0.3, uncertainty: true };
 /** The count of sectors in the default basket. */
 export const DEFAULT_SECTORS = 8;
 export const WINDOW_KEYS: WindowKey[] = ["1M", "3M", "6M", "1Y", "2Y", "5Y"];
@@ -211,7 +211,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [rawBasket, setRawBasket] = useState<string[]>([]);
   const [windowKey, setWindowKey] = useState<WindowKey>(DEFAULT_WINDOW);
   const [amount, setAmountRaw] = useState<number>(DEFAULT_AMOUNT);
-  const [selectedPortfolio, setSelectedPortfolio] = useState<SelectedPortfolio>("maxSharpe");
+  const [selectedPortfolio, setSelectedPortfolio] = useState<SelectedPortfolio>("tamed");
   const [fractional, setFractional] = useState(false);
   const [tame, setTame] = useState<TameSettings>(TAME_DEFAULT);
   const [tamedSettings, setTamedSettings] = useState<TameSettings>(TAME_DEFAULT);

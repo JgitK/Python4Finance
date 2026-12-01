@@ -28,7 +28,7 @@ URL to force the fixture.
 ```
 app/
   layout.tsx            fonts (Cascadia Code as --font-mono), metadata
-  page.tsx              menu bar, chapter 0, chapters 1-7, footer, tray
+  page.tsx              menu bar, chapter 0, the 5 chapters of D38, footer, tray
   providers.tsx         StoreProvider + framer-motion reduced-motion rule
   globals.css           theme tokens, .win/.titlebar/.mac-btn/..., scrolly, tray
 components/

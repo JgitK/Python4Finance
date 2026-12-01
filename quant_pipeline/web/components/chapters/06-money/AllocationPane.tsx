@@ -151,7 +151,7 @@ export function AllocationPane({ step }: { step: number }) {
             </button>
           ))}
           {isCustom ? (
-            <button type="button" className="chip-btn on" aria-pressed="true" title="The dot that you picked in chapter 5">
+            <button type="button" className="chip-btn on" aria-pressed="true" title="The dot that you picked in chapter 2">
               your dot
             </button>
           ) : null}

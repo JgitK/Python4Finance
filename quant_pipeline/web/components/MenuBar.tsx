@@ -1,14 +1,11 @@
 import { FixtureBadge } from "@/components/ui";
 
 const LINKS = [
-  ["#ch-01", "Pick"],
-  ["#ch-02", "Timing"],
-  ["#ch-03", "Risk"],
-  ["#ch-04", "Together"],
-  ["#ch-05", "Frontier"],
-  ["#ch-tame", "Tame"],
-  ["#ch-06", "Money"],
-  ["#ch-07", "Trust"],
+  ["#ch-01", "Find"],
+  ["#ch-02", "Mix"],
+  ["#ch-03", "Fragile"],
+  ["#ch-04", "Tame"],
+  ["#ch-05", "Portfolio"],
 ] as const;
 
 /** The slim menu bar at the top of the page. */

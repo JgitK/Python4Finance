@@ -94,3 +94,43 @@ def ledoit_wolf_constant_correlation(
     if labels is not None:
         return delta, pd.DataFrame(shrunk, index=labels, columns=labels)
     return delta, shrunk
+
+
+def shrink_mean_by_uncertainty(
+    returns: np.ndarray | pd.DataFrame,
+    trust: float,
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """Pull each mean return toward the mean of the means, more for a less certain mean.
+
+    This is "regress to the mean" with a separate pull for each stock. The
+    standard error of the mean of stock i is se_i = sd_i / sqrt(T). The
+    part of its gap from the average that it keeps is
+
+        keep_i = tau^2 / (tau^2 + se_i^2)
+
+    tau is the spread of the true means across the stocks. The data
+    estimates it: tau_hat^2 = var(means) - mean(se^2), with a floor of
+    (0.25 * sd(means))^2, so the estimate is never 0. `trust` scales it:
+    tau = tau_hat * trust / (1 - trust). Thus trust 0 gives every stock the
+    average, trust 0.5 uses the estimate of the data, and trust 1 keeps the
+    sample means.
+
+    Returns (shrunk means, keep, tau_hat), all in the units of `returns`.
+    """
+    if not 0.0 <= trust <= 1.0:
+        raise ValueError(f"trust must be in [0, 1], got {trust}")
+    x = np.asarray(returns, dtype=float)
+    if x.ndim != 2 or x.shape[0] < 3 or x.shape[1] < 2:
+        raise ValueError("returns must be a table of at least 3 days and 2 stocks")
+    t, n = x.shape
+    mean = x.mean(axis=0)
+    se = x.std(axis=0, ddof=1) / np.sqrt(t)
+    avg = mean.mean()
+    spread = mean.var(ddof=1)
+    tau2_hat = max(spread - float((se**2).mean()), 0.25**2 * spread)
+    tau_hat = float(np.sqrt(tau2_hat))
+    if trust >= 1.0:
+        return mean.copy(), np.ones(n), tau_hat
+    tau2 = tau2_hat * (trust / (1.0 - trust)) ** 2
+    keep = tau2 / (tau2 + se**2)
+    return avg + keep * (mean - avg), keep, tau_hat

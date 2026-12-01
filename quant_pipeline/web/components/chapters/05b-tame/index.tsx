@@ -1,200 +1,165 @@
 "use client";
 
-// Chapter 6 (folder 05b-tame): Taming Markowitz. docs/web_chapter_tame.md
-// is the brief. With no rules, the optimizer bets with borrowed money and
-// its weights jump when the data changes a little. Four fixes, one at a
-// time: no short selling, a cap per stock, a shrunk forecast and a shrunk
-// risk table. Each fix lowers the Sharpe ratio on paper a little and makes
-// the weights much steadier.
+// Chapters 3 and 4 of the page.
+//   3 "It's fragile": the optimizer with no rules, and the shake of the data.
+//   4 "Tame it": no short selling, a cap per stock, and a pull of each
+//     forecast toward the average by its own uncertainty.
+// Both chapters show TamePane. Their steps run on as one list (helpers.ts):
+// chapter 3 has the steps 0 and 1, chapter 4 the steps 2 to 5.
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import { Chapter, Scrolly, Step } from "@/components/scrolly";
-import { tameReport, type TameReport } from "@/lib/portfolio";
 import { useStore } from "@/lib/store";
 import { dollars, num, pct } from "@/lib/theme";
-import { biggestMove, PRESETS, presetOfStep, sameSettings } from "./helpers";
-import { TamePane, type TameModel } from "./TamePane";
+import { biggestMove } from "./helpers";
+import { useStepSync, useTameModel } from "./model";
+import { TamePane } from "./TamePane";
 
 const minus = (s: string) => s.replace("-", "−");
 
-export default function TameChapter() {
-  const { stats, tame, setTame, riskFree, tradingDays } = useStore();
-  const section = useRef<HTMLDivElement>(null);
-
-  const ladder = useMemo<TameReport[] | null>(() => {
-    if (!stats) return null;
-    try {
-      return PRESETS.map((p) => tameReport(stats.aligned.rows, p.settings, { riskFree, tradingDays }));
-    } catch {
-      return null;
-    }
-  }, [stats, riskFree, tradingDays]);
-
-  const model = useMemo<TameModel | null>(() => {
-    if (!stats || !ladder) return null;
-    const k = PRESETS.findIndex((p) => sameSettings(p.settings, tame));
-    let current: TameReport;
-    try {
-      current = k >= 0 ? ladder[k] : tameReport(stats.aligned.rows, tame, { riskFree, tradingDays });
-    } catch {
-      return null;
-    }
-    return { tickers: stats.tickers, sectors: stats.sectors, days: stats.aligned.rows.length, ladder, current };
-  }, [stats, ladder, tame, riskFree, tradingDays]);
-
-  // A new step sets the controls, but only while the chapter is on the
-  // screen. A jump past the chapter (a menu link) does not change them.
-  // The Scrolly reports only a change of step, so the chapter also sets
-  // the controls of the active step when it comes into view.
-  const active = useRef(0);
-  const onStepChange = useCallback(
-    (s: number) => {
-      active.current = s;
-      const el = section.current;
-      if (!el) return;
-      const box = el.getBoundingClientRect();
-      if (box.bottom <= 0 || box.top >= window.innerHeight) return;
-      setTame(PRESETS[presetOfStep(s)].settings);
-    },
-    [setTame],
-  );
-  useEffect(() => {
-    const el = section.current;
-    if (!el) return;
-    let seen = false;
-    const io = new IntersectionObserver((entries) => {
-      const on = entries.some((e) => e.isIntersecting);
-      if (on && !seen) setTame(PRESETS[presetOfStep(active.current)].settings);
-      seen = on;
-    });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [setTame]);
-
-  // The numbers of the text come from the presets, so the text does not
-  // change when the reader moves a control.
-  const t = useMemo(() => {
+/** The numbers of the text. They come from the presets, so the text does not move with the controls. */
+function useText() {
+  const model = useTameModel();
+  const { stats } = useStore();
+  return useMemo(() => {
     if (!model) return null;
-    const [free, long, capped, trusted, shrunk] = model.ladder;
-    const shorts = free.weights.filter((w) => w < -0.005).length;
-    const move = biggestMove(model.tickers, free.weights, free.shaken);
+    const [free, , , pulled] = model.ladder;
+    const keep = pulled.keep ?? [];
+    let lo = 0;
+    let hi = 0;
+    keep.forEach((k, i) => {
+      if (k < keep[lo]) lo = i;
+      if (k > keep[hi]) hi = i;
+    });
     const returns = stats ? stats.annualReturn : [];
     return {
       n: model.tickers.length,
       gross: dollars(free.gross, 2),
-      shorts,
+      shorts: free.weights.filter((w) => w < -0.005).length,
+      move: biggestMove(model.tickers, free.weights, free.shaken),
       months: Math.max(1, Math.round(model.days / 21)),
-      move,
       j: model.ladder.map((r) => num(r.jumpiness, 2)),
       s: model.ladder.map((r) => num(r.performance.sharpe, 2)),
-      long,
-      capped,
-      trusted,
-      shrunk,
-      delta: num(shrunk.delta, 2),
-      perStock: Math.round(model.days / model.tickers.length),
       retLo: minus(pct(Math.min(...returns), 0)),
       retHi: pct(Math.max(...returns), 0),
+      unsure: keep.length ? { ticker: model.tickers[lo], keep: pct(keep[lo], 0) } : null,
+      sure: keep.length ? { ticker: model.tickers[hi], keep: pct(keep[hi], 0) } : null,
     };
   }, [model, stats]);
+}
 
+export function FragileChapter() {
+  const section = useRef<HTMLDivElement>(null);
+  const onStepChange = useStepSync(section, 0);
+  const model = useTameModel();
+  const t = useText();
+  const dots = "…";
   return (
     <div ref={section}>
       <Chapter
-        id="ch-tame"
-        number={6}
+        id="ch-03"
+        number={3}
         title={
           <>
-            Taming <em>Markowitz</em>
+            It&rsquo;s <em>fragile</em>
           </>
         }
-        intro="Every dart of chapter 5 obeyed a rule we did not mention: no bets against a stock. Now a real optimizer takes over. Take the rules away and watch it break. Then add them back, one at a time."
+        intro="Every dart of chapter 2 had one hidden rule: no bets against a stock. Now a real optimizer takes over, with no rules at all."
       >
-        <Scrolly paneLabel="The optimizer with and without rules" onStepChange={onStepChange} pane={(step) => <TamePane step={step} model={model} />}>
+        <Scrolly paneLabel="The optimizer with no rules" onStepChange={onStepChange} pane={(step) => <TamePane step={step} model={model} />}>
           <Step label="Off the leash">
             <p>
-              With no rules, the optimizer may <em>sell stocks it does not own</em> (a short sale) and use that cash
-              to buy more of the others.
+              With no rules, the optimizer may <em>sell stocks it does not own</em> (a short sale) and use that cash to buy
+              more of the others.
               {t
                 ? t.shorts > 0
                   ? ` Here it shorts ${t.shorts} of your ${t.n} stocks and bets ${t.gross} for each dollar you have.`
-                  : ` For this basket it happens to keep every weight above zero, but nothing stops it from borrowing.`
+                  : " For this basket it keeps every weight above zero, but nothing stops it from borrowing."
                 : null}
             </p>
-            <p>On paper, this is the best mix of all. Its Sharpe ratio is {t ? t.s[0] : "…"}.</p>
+            <p>On paper this is the best mix of all: a Sharpe ratio of {t ? t.s[0] : dots}.</p>
           </Step>
           <Step label="Shake the data">
             <p>
-              Now press <strong>shake the data</strong>. It removes the last month of {t ? t.months : "…"} and asks
-              again. The dashed outlines show the answer without that month.
+              Press <strong>shake the data</strong>. It removes the last month of {t ? t.months : dots} and asks again. The
+              dashed outlines show the answer without that month.
             </p>
             {t && t.move ? (
               <p>
-                {t.move.ticker} goes from {minus(pct(t.move.from, 0))} to {minus(pct(t.move.to, 0))}. The jumpiness is{" "}
-                {t.j[0]}: that much of the portfolio changes for one month of news.
+                {t.move.ticker} goes from {minus(pct(t.move.from, 0))} to {minus(pct(t.move.to, 0))}. The{" "}
+                <em>jumpiness</em> is {t.j[0]}: that much of the portfolio changes for one month of news.
               </p>
             ) : null}
             <p>
-              The optimizer does not find the best stocks. It finds the largest errors in our guesses and bets on them.
-              Researchers call it an <em>error maximizer</em>.
+              The optimizer believes every number you give it. A lucky past return looks like a great stock, so it bets
+              big on the luck.
             </p>
           </Step>
-          <Step label="Rule 1: no short selling">
+        </Scrolly>
+      </Chapter>
+    </div>
+  );
+}
+
+export function TameChapter() {
+  const section = useRef<HTMLDivElement>(null);
+  const onStepChange = useStepSync(section, 2);
+  const model = useTameModel();
+  const t = useText();
+  const dots = "…";
+  return (
+    <div ref={section}>
+      <Chapter
+        id="ch-04"
+        number={4}
+        title={
+          <>
+            Tame <em>it</em>
+          </>
+        }
+        intro="Two limits on the weights, and one fix to the forecasts. Each one makes the plan a little worse on paper and much steadier."
+      >
+        <Scrolly paneLabel="The optimizer with rules" onStepChange={onStepChange} pane={(step) => <TamePane step={step + 2} model={model} />}>
+          <Step label="Limit 1: no borrowing">
             <p>
-              Turn short selling off. This is a bumper in a bowling lane. It does not aim the ball. It stops the worst
-              throws.
+              Short selling goes off. You can only spend the money you have. Like bumpers in a bowling lane, the rule does
+              not aim the ball. It stops the worst throws.
             </p>
             <p>
-              Jumpiness falls from {t ? t.j[0] : "…"} to {t ? t.j[1] : "…"}. Researchers later found that this one rule
-              acts like a correction of the risk table. The cloud of chapter 5 had this rule all along.
+              Jumpiness falls from {t ? t.j[0] : dots} to {t ? t.j[1] : dots}.
             </p>
           </Step>
-          <Step label="Rule 2: a cap per stock">
+          <Step label="Limit 2: a cap per stock">
             <p>
-              No stock gets more than a quarter of the money. A high forecast is often part noise. A cap limits the
-              damage from one bad guess.
-            </p>
-            <p>
-              Jumpiness: {t ? t.j[2] : "…"}. Drag the cap and watch the outlines and the number. A result that holds
-              only at one exact cap is not a result.
+              No stock gets more than a quarter of the money. A high forecast is partly noise, so a cap limits the damage of
+              one bad guess. Drag the cap and watch the jumpiness ({t ? t.j[2] : dots} at 25%).
             </p>
           </Step>
-          <Step label="Fix the inputs: the forecast">
+          <Step label="Pull to the mean">
             <p>
-              A player hits .600 in their first 10 at-bats. A scout does not believe it, and pulls the estimate toward
-              the league average.
+              Your stocks were picked <em>because</em> they went up: their past returns run from {t ? t.retLo : dots} to{" "}
+              {t ? t.retHi : dots} a year. Part of that is luck. So each forecast moves toward the average of the group.
             </p>
             <p>
-              Do the same with the forecasts. Your stocks were picked <em>because</em> they went up: their past returns
-              run from {t ? t.retLo : "…"} to {t ? t.retHi : "…"} a year. Part of that is luck. At 50% trust, each
-              forecast moves halfway to the average. At 0%, every stock gets the same forecast, and the optimizer looks
-              only at risk.
-            </p>
-            <p>Jumpiness: {t ? t.j[3] : "…"}.</p>
-          </Step>
-          <Step label="A small fix: the risk table">
-            <p>
-              The same idea works on the risk table: pull each estimate toward a simple, boring target, here the same
-              correlation for every pair. The data picks how hard to pull: {t ? t.delta : "…"} of the way.
+              The less sure we are about a stock, the harder we pull. A stock that swings a lot has a very uncertain
+              average.
+              {t && t.unsure && t.sure
+                ? ` Here ${t.unsure.ticker} keeps only ${t.unsure.keep} of its lead, and the steadier ${t.sure.ticker} keeps ${t.sure.keep}.`
+                : null}
             </p>
             <p>
-              With about {t ? t.perStock : "…"} days of data for each stock, the risk table is already good, so the bars
-              move only a little. That is the point: <em>risk is easier to measure than return.</em>
+              The <strong>forecast trust</strong> slider sets how hard. At 0%, every stock gets the same forecast. At 100%,
+              the past returns are taken as facts.
             </p>
           </Step>
           <Step label="The price of taming">
             <p>
-              Each rule made the score on paper a little worse, from {t ? t.s[0] : "…"} to {t ? t.s[4] : "…"}. Each rule
-              made the plan much steadier, from {t ? t.j[0] : "…"} to {t ? t.j[4] : "…"}. On new data, a steady plan
-              usually does better than a plan fitted to noise.
+              The score on paper fell a little, from {t ? t.s[0] : dots} to {t ? t.s[3] : dots}. The jumpiness fell a lot,
+              from {t ? t.j[0] : dots} to {t ? t.j[3] : dots}. A plan that does not change with every month of news is a
+              plan you can actually follow.
             </p>
             <p>
-              This project tested a tamed optimizer on 85 periods. It beat equal weight in about 60% of them, but the
-              margin was within luck, and the momentum effect explained about 40% of it. The project&rsquo;s own
-              version lowers each forecast by its uncertainty: a stricter scout for the stocks that swing the most.
-            </p>
-            <p>
-              Press <strong>use this mix</strong> to take the tamed mix into the next chapter.
+              Press <strong>use this mix</strong> to take it to chapter 5.
             </p>
           </Step>
         </Scrolly>
