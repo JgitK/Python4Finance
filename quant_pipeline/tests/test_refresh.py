@@ -182,3 +182,14 @@ def test_no_new_day_writes_nothing(tmp_path):
     assert not report.written
     assert report.last_after == OLD[-1]
     assert path.read_bytes() == before
+
+
+def test_only_the_given_symbols_are_asked(tmp_path):
+    path = tmp_path / "raw_prices.parquet"
+    write(path, stored(("AAA", "BBB", "CCC")))
+    source = FakeSource({t: full(t) for t in ("AAA", "BBB", "CCC")})
+    report = refresh.update_prices(path, TODAY, source, symbols={"AAA", "CCC", "NEWCO"})
+    assert sorted(c[0] for c in source.calls) == ["AAA", "CCC"]
+    assert sorted(report.updated) == ["AAA", "CCC"]
+    # BBB keeps its old rows.
+    assert len([k for k in read(path) if k[0] == "BBB"]) == len(OLD)

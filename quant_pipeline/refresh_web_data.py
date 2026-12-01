@@ -41,8 +41,9 @@ def main(argv: list[str] | None = None) -> int:
 
     print("Step 1 of 3: add the newest trading days ...", flush=True)
     try:
-        report = refresh.update_prices(ingest.PRICES_FILE, args.today,
-                                       refresh.nasdaq_fetch(args.pause), workers=args.workers)
+        report = refresh.update_prices(
+            ingest.PRICES_FILE, args.today, refresh.nasdaq_fetch(args.pause), workers=args.workers,
+            symbols=refresh.sp500_symbols(args.today, args.today), progress_every=100)
     except refresh.RefreshError as error:
         print(f"STOP: {error}", file=sys.stderr)
         return 1

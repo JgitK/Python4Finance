@@ -100,19 +100,24 @@ def update_prices(path: Path, today: str, fetch: Fetch, *,
                   overlap_days: int = 14, active_days: int = 10,
                   tolerance: float = 0.005, workers: int = 3,
                   full_from: str = ingest.DEFAULT_FROMDATE,
-                  max_failed_share: float = 0.05) -> RefreshReport:
+                  max_failed_share: float = 0.05,
+                  symbols: set[str] | None = None,
+                  progress_every: int = 0) -> RefreshReport:
     """Add the days after the last stored date. See the module docstring.
 
     `fetch(symbol, fromdate, todate)` returns price records as
     `ingest.download_symbol` does. A stock is active when it has a row
     within `active_days` calendar days of the last stored date. Only active
-    stocks are asked.
+    stocks are asked. With `symbols`, only the active stocks in that set
+    are asked, and the other stocks keep their rows.
     """
     stored = read_prices(path)
     last = stored["date"].max()
     report = RefreshReport(last_before=last, last_after=last)
     last_by_ticker = stored.groupby("ticker")["date"].max()
     active = sorted(last_by_ticker[last_by_ticker >= _shift(last, -active_days)].index)
+    if symbols is not None:
+        active = [s for s in active if s in symbols]
     start = _shift(last, -overlap_days)
 
     def task(symbol: str) -> tuple[str, str, Any]:
@@ -134,6 +139,8 @@ def update_prices(path: Path, today: str, fetch: Fetch, *,
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for symbol, state, frame in pool.map(task, active):
             results[symbol] = (state, frame)
+            if progress_every and len(results) % progress_every == 0:
+                print(f"  {len(results)} of {len(active)} stocks", flush=True)
 
     report.failed = sorted(s for s, (state, _) in results.items() if state == "failed")
     report.missing = sorted(s for s, (state, _) in results.items() if state == "missing")
@@ -178,6 +185,17 @@ def update_prices(path: Path, today: str, fetch: Fetch, *,
     return report
 
 
+def sp500_symbols(start: str, end: str) -> set[str]:
+    """The S&P 500 members between `start` and `end`, and the benchmark.
+
+    The web page shows only S&P 500 stocks. The Nasdaq universe of the
+    backtest has more than 1,000 other stocks, and the daily refresh does
+    not need them: with them, it takes approximately 30 minutes.
+    """
+    seed = ingest.ROOT / "dbt" / "seeds" / "sp500_membership.csv"
+    return set(ingest.download_symbols(seed, start, end))
+
+
 def nasdaq_fetch(pause: float) -> Fetch:
     """The real download function: the nasdaq API, then a short wait."""
     def fetch(symbol: str, fromdate: str, todate: str) -> list[dict[str, Any]]:
@@ -194,7 +212,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pause", type=float, default=1.0)
     parser.add_argument("--workers", type=int, default=3)
     args = parser.parse_args(argv)
-    report = update_prices(ingest.PRICES_FILE, args.today, nasdaq_fetch(args.pause), workers=args.workers)
+    report = update_prices(ingest.PRICES_FILE, args.today, nasdaq_fetch(args.pause), workers=args.workers,
+                           symbols=sp500_symbols(args.today, args.today), progress_every=100)
     print(f"Last date: {report.last_before} -> {report.last_after}. "
           f"{len(report.updated)} stocks updated, {report.rows_added} new rows, "
           f"{len(report.restated)} restated ({' '.join(report.restated)}), "
