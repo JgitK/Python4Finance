@@ -31,8 +31,9 @@ export function FindChapter() {
             Each row is a sector. Each dot is one of its five best stocks, placed by how much it went up over the window.
           </p>
           <p>
-            Change the window at the top of the pane. From 3 months to a year, winners tend to keep winning (momentum). Over
-            one month, or over two years, they tend to fall back.
+            Change the window at the top of the pane: 1 month, 6 months, 1 year or 2 years. Every window is calculated again
+            each trading day. From 6 months to a year, winners tend to keep winning (momentum). Over one month, or over two
+            years, they tend to fall back.
           </p>
         </Step>
         <Step label="Luck or skill?">
@@ -44,7 +45,7 @@ export function FindChapter() {
         <Step label="Your turn">
           <p>
             Click 6 to 12 stocks, spread across the sectors. Not sure? Press <em>Pick for me</em> for the best stock of each
-            sector. A dashed ring marks a stock that led its sector on 3 months, 6 months and 1 year.
+            sector. A dashed ring marks a stock that led its sector on both 6 months and 1 year.
           </p>
         </Step>
       </Scrolly>

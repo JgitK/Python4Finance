@@ -1,0 +1,96 @@
+# Daily refresh of the data of the web page (quant_pipeline/web).
+#
+# Each weekday after the US market closes:
+#   1. add the newest trading days to the price file,
+#   2. build the dbt models (the dbt tests check the new data),
+#   3. write the JSON files of the page, with the leaders of every ranking
+#      window (1M, 6M, 1Y, 2Y) calculated beforehand,
+#   4. commit the JSON files. Vercel then deploys the page again.
+#
+# A failed step stops the job, and the page keeps the data of the last good
+# day. GitHub sends an email to the owner when a scheduled run fails.
+#
+# The price file (26 MB) is not committed each day. It goes to the
+# GitHub Actions cache. When the cache is empty, the job starts from the
+# committed file and downloads the missing days.
+#
+# GitHub runs a scheduled workflow only from the default branch (main).
+# Run it by hand with "Run workflow" on the Actions tab.
+
+name: Daily web data
+
+on:
+  schedule:
+    # 22:47 UTC, Monday to Friday: after the US close (21:00 UTC in winter,
+    # 20:00 UTC in summer).
+    - cron: '47 22 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Build and export also when no new trading day came in'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-web-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: quant_pipeline
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: quant_pipeline/requirements.txt
+
+      - name: Install the packages
+        run: pip install -r requirements.txt
+
+      - name: Restore the newest price file
+        uses: actions/cache/restore@v4
+        with:
+          path: quant_pipeline/data/raw_prices.parquet
+          key: raw-prices-${{ github.run_id }}
+          restore-keys: raw-prices-
+
+      - name: Refresh the data
+        run: |
+          if [ "${{ inputs.force }}" = "true" ]; then
+            python refresh_web_data.py --force
+          else
+            python refresh_web_data.py
+          fi
+
+      - name: Save the price file
+        uses: actions/cache/save@v4
+        with:
+          path: quant_pipeline/data/raw_prices.parquet
+          key: raw-prices-${{ github.run_id }}
+
+      - name: Commit the web data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/public/data
+          if git diff --cached --quiet; then
+            echo "The web data did not change."
+            exit 0
+          fi
+          as_of=$(python -c "import json; print(json.load(open('web/public/data/meta.json'))['asOf'])")
+          git commit -m "Refresh the web data to ${as_of}"
+          git push

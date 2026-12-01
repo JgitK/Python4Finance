@@ -57,7 +57,7 @@ export const MC_SEED = DEFAULT_SEED;
 export const TAME_DEFAULT: TameSettings = { shorts: false, cap: 0.25, shrinkCov: false, trust: 0.3, uncertainty: true };
 /** The count of sectors in the default basket. */
 export const DEFAULT_SECTORS = 8;
-export const WINDOW_KEYS: WindowKey[] = ["1M", "3M", "6M", "1Y", "2Y", "5Y"];
+export const WINDOW_KEYS: WindowKey[] = ["1M", "6M", "1Y", "2Y"];
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 

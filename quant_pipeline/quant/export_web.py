@@ -33,16 +33,17 @@ ICHIMOKU_DAYS = 252
 DISPLACEMENT = 26
 
 # Each window: key, trading days, the name of the effect, what it means.
+# The user chose these four ranking windows (D39). The daily refresh
+# calculates all of them, so the page switches with no new calculation.
 WINDOW_TABLE = [
     ("1M", 21, "Short-term reversal", "Past winners tend to fall back"),
-    ("3M", 63, "Momentum", "Past winners tend to continue"),
     ("6M", 126, "Momentum", "Past winners tend to continue"),
     ("1Y", 252, "Momentum", "Past winners tend to continue"),
     ("2Y", 504, "Long-term reversal", "Past winners tend to fall back"),
-    ("5Y", 1260, "Long-term reversal", "Past winners tend to fall back"),
 ]
 WINDOW_DAYS = {key: days for key, days, _, _ in WINDOW_TABLE}
-STABLE_KEYS = ("3M", "6M", "1Y")
+# A steady leader is in the top of its sector on both momentum windows.
+STABLE_KEYS = ("6M", "1Y")
 
 # The holding period of the walk-forward windows, in trading days.
 SCORECARD_HOLD_DAYS = 180
@@ -122,7 +123,7 @@ def build_leaders(returns: pd.DataFrame, sectors: dict[str, str],
 
     `returns` is a wide frame. The rows are dates and the columns are
     tickers. `stable` is true for a ticker that is in the top `top_n` of
-    its sector on the 3M, 6M and 1Y windows.
+    its sector on the 6M and 1Y windows.
     """
     windows = WINDOW_DAYS if windows is None else windows
     ranked = {key: rank_in_sectors(window_cum_returns(returns, days), sectors)
@@ -409,6 +410,20 @@ def read_ohlc(con: Any, tickers: list[str], since: Any) -> pd.DataFrame:
     return frame
 
 
+def remove_stale_ichimoku(folder: Path, keep: set[str]) -> list[str]:
+    """Delete the Ichimoku file of each ticker that is not a leader now.
+
+    The leaders change each day. Without this step, the files of old
+    leaders stay in the folder for ever.
+    """
+    removed = []
+    for path in sorted(folder.glob("*.json")):
+        if path.stem not in keep:
+            path.unlink()
+            removed.append(path.stem)
+    return removed
+
+
 def main(out_dir: Path = WEB_DATA_DIR) -> None:
     """Read the warehouse and write all the JSON files."""
     from quant import warehouse
@@ -439,15 +454,22 @@ def main(out_dir: Path = WEB_DATA_DIR) -> None:
     for ticker, prices in ohlc.groupby("ticker"):
         write_json(out_dir / "ichimoku" / f"{ticker}.json",
                    build_ichimoku(ticker, prices))
+    remove_stale_ichimoku(out_dir / "ichimoku", set(tickers))
     con.close()
 
-    windows = pd.read_csv(OUTPUT_DIR / "walk_forward_windows.csv")
-    equal = pd.read_csv(OUTPUT_DIR / "walk_forward_windows_equal.csv")
-    null = pd.read_csv(OUTPUT_DIR / "null_comparison.csv")
-    # The in-sample figure is the best Sharpe ratio of the live search.
-    frontier = pd.read_csv(OUTPUT_DIR / "efficient_frontier.csv")
-    write_json(out_dir / "scorecard.json", build_scorecard(
-        windows, equal, null, frontier["sharpe"].max()))
+    # The scorecard comes from the walk-forward backtest (run_pipeline.py
+    # --many-windows), not from the daily refresh. When its output files
+    # are not here, keep the scorecard.json that is in the folder.
+    inputs = [OUTPUT_DIR / name for name in (
+        "walk_forward_windows.csv", "walk_forward_windows_equal.csv",
+        "null_comparison.csv", "efficient_frontier.csv")]
+    if all(path.exists() for path in inputs):
+        windows, equal, null, frontier = (pd.read_csv(path) for path in inputs)
+        # The in-sample figure is the best Sharpe ratio of the live search.
+        write_json(out_dir / "scorecard.json", build_scorecard(
+            windows, equal, null, frontier["sharpe"].max()))
+    else:
+        print("No backtest output: the scorecard.json in the folder stays.")
     print(f"Wrote {len(tickers)} tickers as of {as_of} to {out_dir}.")
 
 

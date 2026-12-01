@@ -131,6 +131,35 @@ share allocation, the efficient frontier, the backtest results, and the
 universe coverage. It also adds one row to `docs/results_log.md`. Use
 `--no-log` to skip that row.
 
+## The daily refresh of the web page
+
+The web page shows the top stocks of each sector by cumulative return, for
+four ranking windows: 1 month, 6 months, 1 year and 2 years. The refresh
+calculates all four beforehand, so the page switches between them with no
+new calculation.
+
+```
+python refresh_web_data.py
+```
+
+1. `quant/refresh.py` adds the newest trading days to
+   `data/raw_prices.parquet`. It downloads only the last two weeks of each
+   stock that still trades. When the overlap days do not agree with the
+   stored prices (a split, for example), it downloads the full history of
+   that stock again. When more than 5% of the stocks fail, it writes
+   nothing.
+2. dbt builds the models. The dbt tests check the new data.
+3. `quant/export_web.py` writes the JSON files to `web/public/data/`.
+
+`.github/workflows/daily-web-data.yml` runs this each weekday at 22:47 UTC
+and commits the JSON files. Vercel then deploys the page. The price file
+goes to the GitHub Actions cache, not to git. GitHub runs a scheduled
+workflow only from the default branch.
+
+The scorecard (`scorecard.json`) comes from the walk-forward backtest
+(`run_pipeline.py --many-windows`), not from the daily refresh. The refresh
+keeps the file that is there.
+
 ## Documentation
 
 The `docs/` folder records why the project changed and what the results

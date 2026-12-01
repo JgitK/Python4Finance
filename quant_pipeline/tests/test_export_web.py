@@ -144,13 +144,13 @@ def test_build_meta_has_the_contract_fields():
         {"ticker": "B", "sector": "S2", "lastPrice": 20.0},
     ]
     keys = [w["key"] for w in meta["windows"]]
-    assert keys == ["1M", "3M", "6M", "1Y", "2Y", "5Y"]
+    assert keys == ["1M", "6M", "1Y", "2Y"]
     days = [w["days"] for w in meta["windows"]]
-    assert days == [21, 63, 126, 252, 504, 1260]
+    assert days == [21, 126, 252, 504]
     assert meta["windows"][0]["label"] == "Short-term reversal"
     assert meta["windows"][0]["effect"] == "Past winners tend to fall back"
     assert meta["windows"][2]["label"] == "Momentum"
-    assert meta["windows"][5]["label"] == "Long-term reversal"
+    assert meta["windows"][3]["label"] == "Long-term reversal"
 
 
 # --- returns -----------------------------------------------------------
@@ -342,3 +342,12 @@ def test_write_json_writes_compact_valid_json_with_null(tmp_path):
     ew.write_json(path, {"a": [1.5, None]})
     assert json.loads(path.read_text()) == {"a": [1.5, None]}
     assert "NaN" not in path.read_text()
+
+
+def test_remove_stale_ichimoku_deletes_only_old_leaders(tmp_path):
+    for ticker in ("AAA", "BBB", "OLD"):
+        (tmp_path / f"{ticker}.json").write_text("{}")
+    (tmp_path / "notes.txt").write_text("keep me")
+    removed = ew.remove_stale_ichimoku(tmp_path, {"AAA", "BBB"})
+    assert removed == ["OLD"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["AAA.json", "BBB.json", "notes.txt"]

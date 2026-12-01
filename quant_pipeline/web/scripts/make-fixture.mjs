@@ -132,11 +132,9 @@ series.PGR[100] = null;
 // leaders.json. Windows longer than the fixture use a scaled guess.
 const WINDOWS = [
   { key: "1M", days: 21, effect: "Past winners tend to fall back", label: "Short-term reversal" },
-  { key: "3M", days: 63, effect: "Past winners tend to continue", label: "Momentum" },
   { key: "6M", days: 126, effect: "Past winners tend to continue", label: "Momentum" },
   { key: "1Y", days: 252, effect: "Past winners tend to continue", label: "Momentum" },
   { key: "2Y", days: 504, effect: "Past winners tend to fall back", label: "Long-term reversal" },
-  { key: "5Y", days: 1260, effect: "Past winners tend to fall back", label: "Long-term reversal" },
 ];
 function windowStats(ticker, days) {
   const path = prices[ticker];
@@ -177,9 +175,9 @@ for (const w of WINDOWS) {
   top5[w.key] = new Set(rows.map((r) => r.ticker));
 }
 // Five stocks in each sector means that all are top 5. Mark the stocks of
-// rank 1 or 2 on 3M, 6M and 1Y as stable, so the ring has some use.
+// rank 1 or 2 on 6M and 1Y as stable, so the ring has some use.
 const near = (key) => new Set(leaders[key].filter((r) => r.rank <= 2).map((r) => r.ticker));
-const stable = [...near("3M")].filter((t) => near("6M").has(t) && near("1Y").has(t));
+const stable = [...near("6M")].filter((t) => near("1Y").has(t));
 for (const w of WINDOWS) for (const r of leaders[w.key]) r.stable = stable.includes(r.ticker);
 
 // ichimoku/<T>.json for three tickers.

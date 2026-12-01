@@ -3,7 +3,7 @@
 // All returns are fractions (0.18 is +18%). All dates are YYYY-MM-DD.
 
 /** The ranking window. Trading days: 21, 63, 126, 252, 504, 1260. */
-export type WindowKey = "1M" | "3M" | "6M" | "1Y" | "2Y" | "5Y";
+export type WindowKey = "1M" | "6M" | "1Y" | "2Y";
 
 /** meta.json */
 export interface Meta {
@@ -35,7 +35,7 @@ export interface Leader {
   /** cumReturn - 1.96 * annualVol * sqrt(days/252) */
   rangeLow: number;
   rangeHigh: number;
-  /** Top 5 of its sector on 3M, 6M and 1Y. */
+  /** Top 5 of its sector on 6M and 1Y. */
   stable: boolean;
 }
 

@@ -133,9 +133,9 @@ export default function PickChapter() {
           best stocks, placed by its return.
         </Step>
         <Step label="Change the window">
-          Pick a window (1M, 3M, 6M, 1Y, 2Y) and watch the dots slide. Each window measures a different effect. Over a month,
-          winners tend to fall back. Over three months to a year, they tend to keep going. Over two years, they fall back
-          again. 5Y is greyed out: the data starts in 2022.
+          Pick a window (1M, 6M, 1Y, 2Y) and watch the dots slide. Each window measures a different effect. Over a month,
+          winners tend to fall back. Over six months to a year, they tend to keep going. Over two years, they fall back
+          again.
         </Step>
         <Step label="Luck or skill?">
           A return of +18% over 3 months can be luck. The thin line is the range the true return probably sits in (95%).
@@ -146,7 +146,7 @@ export default function PickChapter() {
           sure? Press <em>Pick for me</em> for the best stock of each sector.
         </Step>
         <Step label="A steadier lead">
-          A dashed ring marks a stock that stayed in its sector&apos;s top five on 3M, 6M and 1Y. Leading once is easy.
+          A dashed ring marks a stock that stayed in its sector&apos;s top five on 6M and 1Y. Leading once is easy.
           Leading again and again is rarer, though still no promise.
         </Step>
       </Scrolly>

@@ -336,7 +336,7 @@ export function LeadersChart({ step, leaders, sectors, onBlocked }: Props) {
             {h.stable ? (
               <>
                 <br />
-                Leads on 3M, 6M and 1Y
+                Leads on 6M and 1Y
               </>
             ) : null}
             <br />
